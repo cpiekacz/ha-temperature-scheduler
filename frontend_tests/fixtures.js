@@ -70,6 +70,13 @@ export function snapshot(overrides = {}) {
   };
 }
 
+/** English names for the README images (lang=en in the harness). */
+export const ENGLISH = {
+  name: "Hot water",
+  target: "number.heat_pump_hot_water_target",
+  preview: { "switch.harmonogram_podlogowki": "Floor heating", "switch.harmonogram_rekuperacji": "Ventilation", "switch.harmonogram_cwu": "Hot water" },
+};
+
 export const PREVIEW = {
   date: "2026-11-27",
   time: "05:00",
@@ -92,7 +99,7 @@ export const PREVIEW = {
 };
 
 /** A fake hass object that records WebSocket and action calls. */
-export function fakeHass({ language = "pl", data = snapshot() } = {}) {
+export function fakeHass({ language = "pl", data = snapshot(), friendlyName = "Harmonogram CWU", preview = PREVIEW } = {}) {
   const calls = { ws: [], services: [], subscriptions: [] };
   const hass = {
     calls,
@@ -103,7 +110,7 @@ export function fakeHass({ language = "pl", data = snapshot() } = {}) {
       "switch.harmonogram_cwu": {
         entity_id: "switch.harmonogram_cwu",
         state: data.enabled ? "on" : "off",
-        attributes: { friendly_name: "Harmonogram CWU", icon: "mdi:water-thermometer" },
+        attributes: { friendly_name: friendlyName, icon: "mdi:water-thermometer" },
       },
     },
     entities: { "switch.harmonogram_cwu": { entity_id: "switch.harmonogram_cwu", platform: "temperature_scheduler" } },
@@ -118,7 +125,7 @@ export function fakeHass({ language = "pl", data = snapshot() } = {}) {
     },
     callWS: async (message) => {
       calls.ws.push(message);
-      if (message.type.endsWith("/wake_up/preview")) return { ...PREVIEW, time: message.time };
+      if (message.type.endsWith("/wake_up/preview")) return { ...preview, time: message.time };
       return data;
     },
     callService: async (domain, service, serviceData, target) => {

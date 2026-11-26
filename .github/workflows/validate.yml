@@ -19,6 +19,9 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # Custom repository: the icon ships in custom_components/temperature_scheduler/brand
+          # instead of the home-assistant/brands repository.
+          ignore: brands
 
   tests:
     runs-on: ubuntu-latest

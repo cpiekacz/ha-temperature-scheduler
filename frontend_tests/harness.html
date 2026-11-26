@@ -45,7 +45,7 @@
   <body>
     <div id="wrap"></div>
     <script type="module">
-      import { freezeTime, defineStubs, fakeHass } from "./fixtures.js";
+      import { ENGLISH, PREVIEW, freezeTime, defineStubs, fakeHass, snapshot } from "./fixtures.js";
 
       const params = new URLSearchParams(location.search);
       const language = params.get("lang") || "pl";
@@ -60,7 +60,16 @@
       const card = document.createElement("temperature-scheduler-card");
       card.setConfig({ type: "custom:temperature-scheduler-card", entity: "switch.harmonogram_cwu" });
       document.querySelector("#wrap").append(card);
-      card.hass = fakeHass({ language });
+      if (language.startsWith("en")) {
+        const data = snapshot({ name: ENGLISH.name, target: { ...snapshot().target, entity_id: ENGLISH.target } });
+        const preview = {
+          ...PREVIEW,
+          schedules: PREVIEW.schedules.map((item) => ({ ...item, name: ENGLISH.preview[item.entity_id] ?? item.name })),
+        };
+        card.hass = fakeHass({ language, data, friendlyName: ENGLISH.name, preview });
+      } else {
+        card.hass = fakeHass({ language });
+      }
       await wait(50);
 
       const view = params.get("view") || "card";
