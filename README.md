@@ -71,12 +71,14 @@ type: custom:temperature-scheduler-card
 entity: switch.hot_water_schedule
 name: Hot water            # optional
 icon: mdi:water-thermometer  # optional
+color: state               # optional; icon color: state (color of the current block) or a theme color
 colors:                    # optional; default: blue -> amber -> red over the temperatures in use
   - temperature: 38
     color: [142, 197, 238]
   - temperature: 46
     color: [242, 154, 142]
-show_legend: true
+hide_legend: false
+hide_state: false          # true hides the current temperature next to the title
 snap_minutes: 15           # step of the drag handles in the editor
 ```
 

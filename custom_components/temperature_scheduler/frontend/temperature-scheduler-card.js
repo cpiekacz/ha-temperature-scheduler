@@ -37,6 +37,12 @@ const WAKE_TAG = "temperature-scheduler-wake-up-dialog";
 const TIME_TAG = "temperature-scheduler-time";
 const DOCS_URL = "https://github.com/cpiekacz/ha-temperature-scheduler";
 const LABEL_MIN_WIDTH = 44;
+// Theme colors of the ui_color selector (frontend src/common/color/compute-color.ts).
+const THEME_COLORS = new Set([
+  "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan", "teal",
+  "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "light-grey", "grey",
+  "dark-grey", "blue-grey", "black", "white",
+]);
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -111,39 +117,61 @@ class TemperatureSchedulerCard extends HTMLElement {
           required: true,
           selector: { entity: { filter: { integration: DOMAIN, domain: "switch" } } },
         },
+        // Same layout as the editor of the core Tile card: an expandable "Content" section
+        // with the name on its own row, then icon + color and two toggles in a grid.
         {
-          type: "grid",
-          name: "",
+          name: "content",
+          type: "expandable",
+          flatten: true,
+          expanded: true,
+          iconPath: ICONS.textShort,
           schema: [
             { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } },
-            { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
+            {
+              name: "",
+              type: "grid",
+              schema: [
+                { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
+                { name: "color", selector: { ui_color: { default_color: "state", include_state: true } } },
+                // "Hide" toggles default to off, so the form shows the real state of a card
+                // whose YAML does not mention them (ha-form has no defaults for booleans).
+                { name: "hide_legend", selector: { boolean: {} } },
+                { name: "hide_state", selector: { boolean: {} } },
+              ],
+            },
           ],
         },
         {
-          name: "colors",
-          selector: {
-            object: {
-              multiple: true,
-              label_field: "temperature",
-              fields: {
-                temperature: {
-                  label: t("form_color_temperature"),
-                  required: true,
-                  selector: { number: { mode: "box", step: 0.5 } },
+          name: "blocks",
+          type: "expandable",
+          flatten: true,
+          iconPath: ICONS.paletteSwatch,
+          schema: [
+            {
+              name: "colors",
+              selector: {
+                object: {
+                  multiple: true,
+                  label_field: "temperature",
+                  fields: {
+                    temperature: {
+                      label: t("form_color_temperature"),
+                      required: true,
+                      selector: { number: { mode: "box", step: 0.5 } },
+                    },
+                    color: { label: t("form_color"), required: true, selector: { color_rgb: {} } },
+                  },
                 },
-                color: { label: t("form_color"), required: true, selector: { color_rgb: {} } },
               },
             },
-          },
-        },
-        {
-          type: "grid",
-          name: "",
-          schema: [
-            { name: "show_legend", selector: { boolean: {} } },
             {
               name: "snap_minutes",
-              selector: { select: { mode: "dropdown", options: ["5", "10", "15", "30", "60"] } },
+              selector: {
+                select: {
+                  mode: "dropdown",
+                  options: [5, 10, 15, 30, 60].map((value) => ({ value: String(value), label: `${value} min` })),
+                },
+              },
             },
           ],
         },
@@ -151,13 +179,22 @@ class TemperatureSchedulerCard extends HTMLElement {
       computeLabel: (schema) =>
         ({
           entity: t("form_entity"),
+          content: t("form_content"),
+          blocks: t("form_blocks"),
           name: t("form_name"),
           icon: t("form_icon"),
+          color: t("form_icon_color"),
+          hide_legend: t("form_hide_legend"),
+          hide_state: t("form_hide_state"),
           colors: t("form_colors"),
-          show_legend: t("form_show_legend"),
           snap_minutes: t("form_snap"),
         })[schema.name],
-      computeHelper: (schema) => (schema.name === "colors" ? t("form_colors_helper") : undefined),
+      computeHelper: (schema) =>
+        ({
+          color: t("form_icon_color_helper"),
+          blocks: t("form_colors_helper"),
+          snap_minutes: t("form_snap_helper"),
+        })[schema.name],
     };
   }
 
@@ -165,7 +202,7 @@ class TemperatureSchedulerCard extends HTMLElement {
     const entity = Object.values(hass?.entities ?? {}).find(
       (entry) => entry.platform === DOMAIN && entry.entity_id.startsWith("switch."),
     );
-    return { entity: entity?.entity_id ?? "", show_legend: true };
+    return { entity: entity?.entity_id ?? "" };
   }
 
   constructor() {
@@ -182,7 +219,7 @@ class TemperatureSchedulerCard extends HTMLElement {
     if (config.entity != null && typeof config.entity !== "string") throw new Error("entity must be a string");
     if (config.colors != null && !Array.isArray(config.colors)) throw new Error("colors must be a list");
     const changed = config.entity !== this._config?.entity;
-    this._config = { show_legend: true, snap_minutes: 15, ...config };
+    this._config = { snap_minutes: 15, ...config };
     if (changed) {
       this._unsubscribe();
       this._data = undefined;
@@ -359,7 +396,8 @@ class TemperatureSchedulerCard extends HTMLElement {
       .join("");
 
     const legendTemperatures = [...new Set(temperatures)].sort((first, second) => first - second);
-    const legend = this._config.show_legend
+    // show_legend: false is the older spelling of hide_legend: true.
+    const legend = !this._config.hide_legend && this._config.show_legend !== false
       ? `<div class="legend">
           ${legendTemperatures
             .map((value) => `<span class="item"><i style="background:${cssColor(scale(value))}"></i>${escapeHtml(fmt(value))}</span>`)
@@ -377,7 +415,9 @@ class TemperatureSchedulerCard extends HTMLElement {
       : `<button class="chip wake" data-action="wake" title="${escapeHtml(t("wake_up"))}" aria-label="${escapeHtml(t("wake_up"))}">${icon("alarm", 16)}</button>`;
 
     const current = data.current;
-    const tempChip = !data.enabled
+    const tempChip = this._config.hide_state
+      ? ""
+      : !data.enabled
       ? `<span class="chip off">${escapeHtml(t("off"))}</span>`
       : current
         ? (() => {
@@ -385,11 +425,12 @@ class TemperatureSchedulerCard extends HTMLElement {
             return `<span class="chip" style="background:${cssColor(color)};color:${textColor(color)}">${escapeHtml(fmt(current.temperature))}</span>`;
           })()
         : "";
+    const iconColor = this._iconColor(scale);
 
     return `
       <div class="card" role="button" tabindex="0" aria-label="${escapeHtml(t("edit"))}">
         <div class="head">
-          <div class="icon"></div>
+          <div class="icon"${iconColor ? ` style="--ts-icon-color:${iconColor}"` : ""}></div>
           <div class="titles">
             <div class="title">${escapeHtml(name)}</div>
             <div class="sub">${escapeHtml(this._status(t, fmt, clock, timeZone, language, now))}</div>
@@ -442,6 +483,19 @@ class TemperatureSchedulerCard extends HTMLElement {
     return parts.join(" · ");
   }
 
+  /**
+   * CSS color of the icon. "state" (the default) uses the color of the current block and
+   * leaves the icon uncolored while the schedule is off, like inactive tiles; a theme color
+   * name maps to its variable (as the core cards do) and anything else is used as given.
+   */
+  _iconColor(scale) {
+    const data = this._data;
+    const color = this._config.color ?? "state";
+    if (color === "none") return "";
+    if (color === "state") return data.enabled && data.current ? cssColor(scale(data.current.temperature)) : "";
+    return THEME_COLORS.has(color) ? `var(--${color}-color)` : String(color).replace(/[;{}<>"]/g, "");
+  }
+
   _attachIcon() {
     const holder = this._root.querySelector(".icon");
     if (!holder) return;
@@ -486,9 +540,10 @@ const CARD_STYLE = `
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .icon {
     width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
-    background: color-mix(in srgb, var(--ts-text) 6%, transparent); color: var(--ts-text);
-    --mdc-icon-size: 24px;
+    background: color-mix(in srgb, var(--ts-icon-color, var(--ts-text)) var(--ts-icon-tint, 6%), transparent);
+    color: var(--ts-icon-color, var(--ts-text)); --mdc-icon-size: 24px;
   }
+  .icon[style] { --ts-icon-tint: 20%; }
   .titles { flex: 1; min-width: 0; }
   .title { font-size: 16px; font-weight: 500; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: 14px; color: var(--ts-text-2); line-height: 20px; }

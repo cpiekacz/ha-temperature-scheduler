@@ -335,6 +335,46 @@
         card.remove();
       });
 
+      await test("visual editor: Tile-like sections, labels and helpers", () => {
+        const form = customElements.get("temperature-scheduler-card").getConfigForm();
+        eq(form.schema.map((item) => item.name), ["entity", "content", "blocks"]);
+        const [, content, blocks] = form.schema;
+        eq([content.type, content.flatten, content.expanded], ["expandable", true, true]);
+        eq(content.schema[0].name, "name", "name on its own row");
+        eq(content.schema[1].type, "grid");
+        eq(content.schema[1].schema.map((item) => item.name), ["icon", "color", "hide_legend", "hide_state"]);
+        eq(content.schema[1].schema[1].selector, { ui_color: { default_color: "state", include_state: true } });
+        eq([blocks.type, blocks.flatten], ["expandable", true]);
+        eq(blocks.schema.map((item) => item.name), ["colors", "snap_minutes"]);
+        const names = ["entity", "content", "blocks", "name", "icon", "color", "hide_legend", "hide_state", "colors", "snap_minutes"];
+        ok(names.every((name) => form.computeLabel({ name })), "every field has a label");
+        ok(form.computeHelper({ name: "color" }) && form.computeHelper({ name: "blocks" }) && form.computeHelper({ name: "snap_minutes" }), "helpers");
+        eq(form.computeHelper({ name: "hide_state" }), undefined, "toggles stay aligned without helpers");
+        ok(content.iconPath && blocks.iconPath, "section icons");
+      });
+
+      await test("card: icon color and hide_state", async () => {
+        const { card, root } = await mountCard();
+        const iconBox = () => root.querySelector(".head .icon");
+        ok(iconBox().getAttribute("style").includes("--ts-icon-color:rgb("), "state color follows the current block");
+        ok(root.querySelector(".chips > span.chip"), "temperature chip shown by default");
+        card.setConfig({ ...card._config, color: "red", hide_state: true });
+        eq(iconBox().getAttribute("style"), "--ts-icon-color:var(--red-color)");
+        ok(!root.querySelector(".chips > span.chip"), "temperature chip hidden");
+        card.setConfig({ ...card._config, color: "#123456" });
+        eq(iconBox().getAttribute("style"), "--ts-icon-color:#123456");
+        ok(root.querySelector(".legend"), "legend shown by default");
+        card.setConfig({ ...card._config, hide_legend: true });
+        ok(!root.querySelector(".legend"), "hide_legend hides the legend");
+        card.setConfig({ ...card._config, hide_legend: false, show_legend: false });
+        ok(!root.querySelector(".legend"), "show_legend: false still hides the legend");
+        card.setConfig({ ...card._config, show_legend: undefined, color: "state" });
+        card._data = { ...card._data, enabled: false };
+        card._render();
+        ok(!iconBox().hasAttribute("style"), "no color while the schedule is off");
+        card.remove();
+      });
+
       await test("card picker registration", () => {
         const entry = window.customCards.find((card) => card.type === "temperature-scheduler-card");
         ok(entry, "registered");

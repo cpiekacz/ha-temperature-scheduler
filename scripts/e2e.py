@@ -39,6 +39,9 @@ BASE = f"http://127.0.0.1:{PORT}"
 CLIENT_ID = f"{BASE}/"
 TZ = ZoneInfo("Europe/Warsaw")
 DOMAIN = "temperature_scheduler"
+VERSION = json.loads(
+    (REPO / "custom_components" / DOMAIN / "manifest.json").read_text()
+)["version"]
 USERNAME = "e2e"
 PASSWORD = "e2e-password-1"
 DASHBOARD = "temperatury-e2e"
@@ -712,7 +715,7 @@ async def backend_checks(api: Api, session: aiohttp.ClientSession) -> None:
 
     # The card is served and registered as an extra module.
     async with session.get(
-        f"{BASE}/{DOMAIN}/frontend/0.1.0/temperature-scheduler-card.js"
+        f"{BASE}/{DOMAIN}/frontend/{VERSION}/temperature-scheduler-card.js"
     ) as response:
         body = await response.text()
         check(
