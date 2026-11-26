@@ -1,0 +1,31 @@
+# Test and lint dependencies (installed from the configured package index).
+#
+# pytest-homeassistant-custom-component is installed separately with --no-deps
+# (see scripts/bootstrap): its exact pins (homeassistant==2026.10.4,
+# aiohasupervisor==0.6.0) are not all available on the corp Airlock mirror.
+# The list below mirrors its test requirements for Home Assistant 2026.10.4,
+# the version pytest-homeassistant-custom-component 0.13.375 is generated for.
+# The end-to-end test (scripts/e2e) runs a real Home Assistant 2026.11.0.
+homeassistant==2026.10.4
+pytest==9.0.3
+pytest-asyncio==1.4.0
+pytest-aiohttp==1.1.1
+pytest-cov==7.1.0
+pytest-freezer==0.4.9
+pytest-socket==0.8.1
+pytest-timeout==2.4.0
+pytest-unordered==0.8.0
+pytest-xdist==3.8.0
+pytest-picked==0.5.1
+coverage==7.16.2
+freezegun==1.5.5
+syrupy==6.1.1
+respx==0.23.1
+requests-mock==1.12.1
+mock-open==1.4.0
+license-expression==30.4.4
+paho-mqtt==2.1.0
+numpy
+SQLAlchemy
+ruff
+mypy

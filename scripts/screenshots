@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Render the card, the editor and the wake-up dialog with fake data (4:3 PNGs).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+OUT="${1:-artifacts}"
+PORT="${PORT:-8766}"
+mkdir -p "${OUT}"
+python3 -m http.server "${PORT}" --bind 127.0.0.1 >/dev/null 2>&1 &
+SERVER=$!
+trap 'kill "${SERVER}" 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do
+  curl -fs "http://127.0.0.1:${PORT}/frontend_tests/harness.html" >/dev/null && break
+  sleep 0.1
+done
+
+shot() {
+  local name="$1" query="$2" size="$3"
+  timeout 60 google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
+    --force-device-scale-factor=2 --virtual-time-budget=4000 --window-size="${size}" --lang="${LANG_TAG:-pl-PL}" \
+    --screenshot="${OUT}/${name}.png" "http://127.0.0.1:${PORT}/frontend_tests/harness.html?${query}" \
+    >/dev/null 2>&1
+  echo "${OUT}/${name}.png"
+}
+
+shot card-light "view=card&theme=light" 760,570
+shot card-dark "view=card&theme=dark" 760,570
+shot card-narrow "view=card&theme=light&width=380" 600,450
+LANG_TAG=en-US shot card-english "view=card&theme=light&lang=en" 760,570
+shot editor-light "view=editor&theme=light" 1000,750
+shot editor-dark "view=editor&theme=dark" 1000,750
+shot wake-light "view=wake&theme=light" 800,600

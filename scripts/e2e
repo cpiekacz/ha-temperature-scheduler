@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# End-to-end test against a real Home Assistant 2026.11.0 in .venv-e2e.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="${HOME}/.local/bin:${PATH}"
+if [ ! -x .venv-e2e/bin/python ]; then
+  uv venv --python 3.14 .venv-e2e
+fi
+# Home Assistant runs with --skip-pip, so install its frontend and the requirements of the
+# base entity components here: the frontend waits for get_services, which imports them.
+uv pip install --quiet --python .venv-e2e/bin/python -c constraints_ha_2026_11_0.txt \
+  "homeassistant==2026.11.0" "home-assistant-frontend==20261028.4" \
+  hassil home-assistant-intents gazetteer-matcher ha-ffmpeg mutagen pymicro-vad pyspeex-noise PyTurboJPEG
+exec .venv-e2e/bin/python scripts/e2e.py "$@"

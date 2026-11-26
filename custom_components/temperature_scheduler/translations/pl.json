@@ -1,0 +1,276 @@
+{
+  "title": "Harmonogramy temperatur",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Godziny pobudki",
+        "description": "Harmonogramy dodajesz na stronie tego wpisu. Jednorazowa zmiana godziny pobudki przesuwa poranne bloki wszystkich harmonogramów o różnicę względem zwykłej pobudki.",
+        "data": {
+          "morning_end": "Koniec poranka"
+        },
+        "data_description": {
+          "morning_end": "Granice bloków przed tą godziną przesuwają się razem ze zmienioną pobudką."
+        },
+        "sections": {
+          "typical_wake_up": {
+            "name": "Zwykła pobudka",
+            "description": "O której zwykle wstajesz w poszczególne dni tygodnia.",
+            "data": {
+              "mon": "Poniedziałek",
+              "tue": "Wtorek",
+              "wed": "Środa",
+              "thu": "Czwartek",
+              "fri": "Piątek",
+              "sat": "Sobota",
+              "sun": "Niedziela"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_time": "Wpisz poprawne godziny.",
+      "invalid_morning_end": "Koniec poranka musi być po 00:00.",
+      "wake_up_after_morning_end": "Każda zwykła pobudka musi być przed końcem poranka."
+    },
+    "abort": {
+      "single_instance_allowed": "Integracja jest już skonfigurowana. Harmonogramy dodasz na stronie istniejącego wpisu."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Godziny pobudki",
+        "data": {
+          "morning_end": "Koniec poranka"
+        },
+        "data_description": {
+          "morning_end": "Granice bloków przed tą godziną przesuwają się razem ze zmienioną pobudką."
+        },
+        "sections": {
+          "typical_wake_up": {
+            "name": "Zwykła pobudka",
+            "description": "O której zwykle wstajesz w poszczególne dni tygodnia.",
+            "data": {
+              "mon": "Poniedziałek",
+              "tue": "Wtorek",
+              "wed": "Środa",
+              "thu": "Czwartek",
+              "fri": "Piątek",
+              "sat": "Sobota",
+              "sun": "Niedziela"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_time": "Wpisz poprawne godziny.",
+      "invalid_morning_end": "Koniec poranka musi być po 00:00.",
+      "wake_up_after_morning_end": "Każda zwykła pobudka musi być przed końcem poranka."
+    }
+  },
+  "config_subentries": {
+    "schedule": {
+      "entry_type": "Harmonogram",
+      "initiate_flow": {
+        "user": "Dodaj harmonogram",
+        "reconfigure": "Zmień harmonogram"
+      },
+      "step": {
+        "user": {
+          "title": "Dodaj harmonogram",
+          "description": "Zakres temperatur pochodzi z encji docelowej. Program tygodniowy edytujesz w karcie Harmonogramy temperatur.",
+          "data": {
+            "name": "Nazwa",
+            "object_id": "Nazwa encji",
+            "target_entity_id": "Encja docelowa",
+            "follow_wake_up": "Przesuwaj poranek razem z pobudką"
+          },
+          "data_description": {
+            "name": "Widoczna na dashboardzie, np. Harmonogram CWU.",
+            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu. Zostaw puste, aby utworzyć ją z nazwy.",
+            "target_entity_id": "Encja climate, number lub input_number, której temperaturę ustawia harmonogram.",
+            "follow_wake_up": "Jednorazowa zmiana pobudki przesuwa poranne bloki tego harmonogramu."
+          }
+        },
+        "reconfigure": {
+          "title": "Zmień harmonogram",
+          "data": {
+            "name": "Nazwa",
+            "object_id": "Nazwa encji",
+            "target_entity_id": "Encja docelowa",
+            "follow_wake_up": "Przesuwaj poranek razem z pobudką"
+          },
+          "data_description": {
+            "name": "Widoczna na dashboardzie, np. Harmonogram CWU.",
+            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu. Zostaw puste, aby utworzyć ją z nazwy.",
+            "target_entity_id": "Encja climate, number lub input_number, której temperaturę ustawia harmonogram.",
+            "follow_wake_up": "Jednorazowa zmiana pobudki przesuwa poranne bloki tego harmonogramu."
+          }
+        }
+      },
+      "error": {
+        "invalid_name": "Wpisz nazwę.",
+        "invalid_object_id": "Użyj małych liter, cyfr i pojedynczych podkreśleń.",
+        "entity_id_in_use": "Inna encja używa już tej nazwy encji.",
+        "entity_not_found": "Taka encja nie istnieje.",
+        "unsupported_entity": "Wybierz encję climate, number lub input_number.",
+        "no_target_temperature": "Ta encja climate nie ma temperatury docelowej.",
+        "no_temperature_range": "Encja nie podaje zakresu temperatur. Sprawdź, czy jest dostępna.",
+        "target_in_use": "Inny harmonogram steruje już tą encją."
+      },
+      "abort": {
+        "reconfigure_successful": "Harmonogram został zmieniony."
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "schedule": {
+        "name": "Harmonogram"
+      }
+    },
+    "sensor": {
+      "setpoint": {
+        "name": "Temperatura zadana"
+      },
+      "next_change": {
+        "name": "Następna zmiana",
+        "state_attributes": {
+          "temperature": {
+            "name": "Temperatura"
+          }
+        }
+      },
+      "wake_up_today": {
+        "name": "Pobudka dziś",
+        "state_attributes": {
+          "typical": {
+            "name": "Zwykła pobudka"
+          },
+          "override": {
+            "name": "Zmieniona"
+          },
+          "shift_minutes": {
+            "name": "Przesunięcie"
+          }
+        }
+      }
+    },
+    "time": {
+      "wake_up": {
+        "name": "Najbliższa pobudka",
+        "state_attributes": {
+          "date": {
+            "name": "Data"
+          },
+          "typical": {
+            "name": "Zwykła pobudka"
+          },
+          "override": {
+            "name": "Zmieniona"
+          },
+          "shift_minutes": {
+            "name": "Przesunięcie"
+          }
+        }
+      }
+    },
+    "button": {
+      "wake_up_reset": {
+        "name": "Przywróć zwykłą pobudkę"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Ustaw harmonogram",
+      "description": "Zastępuje program tygodniowy harmonogramu.",
+      "fields": {
+        "program": {
+          "name": "Program",
+          "description": "Bloki dla każdego dnia od mon do sun. Każdy blok ma początek (HH:MM) i temperaturę; pierwszy blok dnia zaczyna się o 00:00."
+        }
+      }
+    },
+    "get_schedule": {
+      "name": "Pobierz harmonogram",
+      "description": "Zwraca program tygodniowy i stan harmonogramu."
+    },
+    "set_wake_up": {
+      "name": "Ustaw pobudkę",
+      "description": "Jednorazowo, na jeden dzień, przesuwa poranne bloki wszystkich harmonogramów.",
+      "fields": {
+        "time": {
+          "name": "Godzina",
+          "description": "O której wstajesz."
+        },
+        "date": {
+          "name": "Data",
+          "description": "Dzień, którego dotyczy zmiana. Domyślnie najbliższy poranek."
+        }
+      }
+    },
+    "clear_wake_up": {
+      "name": "Przywróć zwykłą pobudkę",
+      "description": "Usuwa jednorazową zmianę pobudki.",
+      "fields": {
+        "date": {
+          "name": "Data",
+          "description": "Dzień do przywrócenia. Domyślnie najbliższy zmieniony poranek."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Integracja Harmonogramy temperatur nie jest skonfigurowana."
+    },
+    "storage_unreadable": {
+      "message": "Nie udało się odczytać zapisanych harmonogramów."
+    },
+    "wake_up_after_morning_end": {
+      "message": "Godzina pobudki musi być przed końcem poranka ({morning_end})."
+    },
+    "wake_up_invalid_date": {
+      "message": "Data musi być dzisiejsza albo w ciągu najbliższych {days} dni."
+    },
+    "program_not_a_mapping": {
+      "message": "Program musi przypisywać dniom od mon do sun ich bloki."
+    },
+    "program_unknown_day": {
+      "message": "Nieznany dzień w programie: {day}."
+    },
+    "program_missing_day": {
+      "message": "Program nie ma bloków dla dnia {day}."
+    },
+    "program_invalid_day": {
+      "message": "Bloki dnia {day} muszą być listą."
+    },
+    "program_empty_day": {
+      "message": "Dzień {day} potrzebuje co najmniej jednego bloku."
+    },
+    "program_too_many_blocks": {
+      "message": "Dzień {day} ma więcej niż {maximum} bloków."
+    },
+    "program_invalid_block": {
+      "message": "Blok {block} dnia {day} wymaga początku i temperatury."
+    },
+    "program_invalid_time": {
+      "message": "Blok {block} dnia {day} ma niepoprawną godzinę początku."
+    },
+    "program_invalid_temperature": {
+      "message": "Blok {block} dnia {day} ma niepoprawną temperaturę."
+    },
+    "program_first_block_not_midnight": {
+      "message": "Pierwszy blok dnia {day} musi zaczynać się o 00:00."
+    },
+    "program_not_increasing": {
+      "message": "Blok {block} dnia {day} musi zaczynać się po poprzednim bloku."
+    },
+    "program_out_of_range": {
+      "message": "Blok {block} dnia {day} ma temperaturę {temperature}, spoza zakresu {minimum}–{maximum}."
+    }
+  }
+}

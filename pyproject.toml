@@ -1,0 +1,57 @@
+[project]
+name = "ha-temperature-scheduler"
+version = "0.1.0"
+description = "Home Assistant custom integration: weekly temperature schedules with a Lovelace card and a one-time wake-up shift."
+requires-python = ">=3.14.2"
+license = "MIT"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore::DeprecationWarning:pytest_homeassistant_custom_component.*",
+]
+
+[tool.coverage.run]
+source = ["custom_components.temperature_scheduler"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+extend-exclude = [".venv", ".venv-e2e"]
+
+[tool.ruff.lint]
+select = [
+    "A", "ASYNC", "B", "BLE", "C4", "D", "E", "F", "FLY", "G", "I", "LOG", "N", "PERF",
+    "PGH", "PIE", "PL", "PT", "RET", "RSE", "RUF", "S", "SIM", "SLF", "T20", "TC", "UP", "W",
+]
+ignore = [
+    "D202", "D203", "D212", "D213", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR2004",
+    "RUF001", "RUF002", "RUF003", "TC001", "TC002", "TC003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "PLR0915", "PLR0917", "S101", "SLF001"]
+"scripts/**" = ["ASYNC", "D", "PLR0915", "S", "T201"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components"]
+combine-as-imports = true
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+ignore_missing_imports = true
+exclude = ["tests/"]

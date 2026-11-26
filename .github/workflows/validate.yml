@@ -1,0 +1,34 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.14 && uv venv --python 3.14 .venv
+      - run: >-
+          uv pip install --python .venv/bin/python -r requirements_test.txt
+          -c constraints_ha_2026_10_4.txt
+      - run: uv pip install --python .venv/bin/python --no-deps pytest-homeassistant-custom-component==0.13.375
+      - run: scripts/lint
+      - run: scripts/test

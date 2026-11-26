@@ -1,0 +1,16 @@
+{
+  "domain": "temperature_scheduler",
+  "name": "Temperature Scheduler",
+  "after_dependencies": ["frontend"],
+  "categories": ["helpers", "climate.thermostats_heating"],
+  "codeowners": ["@cpiekacz"],
+  "config_flow": true,
+  "dependencies": ["http", "websocket_api"],
+  "documentation": "https://github.com/cpiekacz/ha-temperature-scheduler",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/cpiekacz/ha-temperature-scheduler/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

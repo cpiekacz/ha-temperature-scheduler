@@ -1,0 +1,275 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wake-up times",
+        "description": "Schedules are added on the page of this entry. A one-time wake-up time shifts the morning blocks of all schedules by its difference to the typical wake-up time.",
+        "data": {
+          "morning_end": "End of the morning"
+        },
+        "data_description": {
+          "morning_end": "Block boundaries before this time move together with a changed wake-up time."
+        },
+        "sections": {
+          "typical_wake_up": {
+            "name": "Typical wake-up",
+            "description": "When you usually get up on each day of the week.",
+            "data": {
+              "mon": "Monday",
+              "tue": "Tuesday",
+              "wed": "Wednesday",
+              "thu": "Thursday",
+              "fri": "Friday",
+              "sat": "Saturday",
+              "sun": "Sunday"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_time": "Enter valid times.",
+      "invalid_morning_end": "The end of the morning must be after 00:00.",
+      "wake_up_after_morning_end": "Every typical wake-up time must be before the end of the morning."
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured. Add schedules on the page of the existing entry."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wake-up times",
+        "data": {
+          "morning_end": "End of the morning"
+        },
+        "data_description": {
+          "morning_end": "Block boundaries before this time move together with a changed wake-up time."
+        },
+        "sections": {
+          "typical_wake_up": {
+            "name": "Typical wake-up",
+            "description": "When you usually get up on each day of the week.",
+            "data": {
+              "mon": "Monday",
+              "tue": "Tuesday",
+              "wed": "Wednesday",
+              "thu": "Thursday",
+              "fri": "Friday",
+              "sat": "Saturday",
+              "sun": "Sunday"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_time": "Enter valid times.",
+      "invalid_morning_end": "The end of the morning must be after 00:00.",
+      "wake_up_after_morning_end": "Every typical wake-up time must be before the end of the morning."
+    }
+  },
+  "config_subentries": {
+    "schedule": {
+      "entry_type": "Schedule",
+      "initiate_flow": {
+        "user": "Add schedule",
+        "reconfigure": "Change schedule"
+      },
+      "step": {
+        "user": {
+          "title": "Add schedule",
+          "description": "The temperature range comes from the controlled entity. Edit the weekly program in the Temperature Scheduler card.",
+          "data": {
+            "name": "Name",
+            "object_id": "Entity name",
+            "target_entity_id": "Controlled entity",
+            "follow_wake_up": "Shift the morning with the wake-up time"
+          },
+          "data_description": {
+            "name": "Shown in the dashboard, for example Hot water schedule.",
+            "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
+            "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
+            "follow_wake_up": "A one-time wake-up time moves the morning blocks of this schedule."
+          }
+        },
+        "reconfigure": {
+          "title": "Change schedule",
+          "data": {
+            "name": "Name",
+            "object_id": "Entity name",
+            "target_entity_id": "Controlled entity",
+            "follow_wake_up": "Shift the morning with the wake-up time"
+          },
+          "data_description": {
+            "name": "Shown in the dashboard, for example Hot water schedule.",
+            "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
+            "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
+            "follow_wake_up": "A one-time wake-up time moves the morning blocks of this schedule."
+          }
+        }
+      },
+      "error": {
+        "invalid_name": "Enter a name.",
+        "invalid_object_id": "Use lowercase letters, digits, and single underscores.",
+        "entity_id_in_use": "Another entity already uses this entity name.",
+        "entity_not_found": "The entity does not exist.",
+        "unsupported_entity": "Choose a climate, number, or input number entity.",
+        "no_target_temperature": "This climate entity has no target temperature.",
+        "no_temperature_range": "The entity reports no temperature range. Make sure it is available.",
+        "target_in_use": "Another schedule already controls this entity."
+      },
+      "abort": {
+        "reconfigure_successful": "The schedule was changed."
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "schedule": {
+        "name": "Schedule"
+      }
+    },
+    "sensor": {
+      "setpoint": {
+        "name": "Setpoint"
+      },
+      "next_change": {
+        "name": "Next change",
+        "state_attributes": {
+          "temperature": {
+            "name": "Temperature"
+          }
+        }
+      },
+      "wake_up_today": {
+        "name": "Wake-up today",
+        "state_attributes": {
+          "typical": {
+            "name": "Typical wake-up"
+          },
+          "override": {
+            "name": "Changed"
+          },
+          "shift_minutes": {
+            "name": "Shift"
+          }
+        }
+      }
+    },
+    "time": {
+      "wake_up": {
+        "name": "Next wake-up",
+        "state_attributes": {
+          "date": {
+            "name": "Date"
+          },
+          "typical": {
+            "name": "Typical wake-up"
+          },
+          "override": {
+            "name": "Changed"
+          },
+          "shift_minutes": {
+            "name": "Shift"
+          }
+        }
+      }
+    },
+    "button": {
+      "wake_up_reset": {
+        "name": "Restore typical wake-up"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Set schedule",
+      "description": "Replaces the weekly program of a schedule.",
+      "fields": {
+        "program": {
+          "name": "Program",
+          "description": "Blocks for each day from mon to sun. Each block has a start (HH:MM) and a temperature; the first block of a day starts at 00:00."
+        }
+      }
+    },
+    "get_schedule": {
+      "name": "Get schedule",
+      "description": "Returns the weekly program and the state of a schedule."
+    },
+    "set_wake_up": {
+      "name": "Set wake-up time",
+      "description": "Shifts the morning blocks of all schedules once, for one day.",
+      "fields": {
+        "time": {
+          "name": "Time",
+          "description": "When you get up."
+        },
+        "date": {
+          "name": "Date",
+          "description": "The day it applies to. Defaults to the next morning."
+        }
+      }
+    },
+    "clear_wake_up": {
+      "name": "Restore typical wake-up time",
+      "description": "Removes a one-time wake-up time.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The day to restore. Defaults to the next changed morning."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Temperature Scheduler is not set up."
+    },
+    "storage_unreadable": {
+      "message": "The stored schedules could not be read."
+    },
+    "wake_up_after_morning_end": {
+      "message": "The wake-up time must be before the end of the morning ({morning_end})."
+    },
+    "wake_up_invalid_date": {
+      "message": "The date must be today or within the next {days} days."
+    },
+    "program_not_a_mapping": {
+      "message": "The program must map the days mon to sun to their blocks."
+    },
+    "program_unknown_day": {
+      "message": "Unknown day in the program: {day}."
+    },
+    "program_missing_day": {
+      "message": "The program has no blocks for {day}."
+    },
+    "program_invalid_day": {
+      "message": "The blocks of {day} must be a list."
+    },
+    "program_empty_day": {
+      "message": "{day} needs at least one block."
+    },
+    "program_too_many_blocks": {
+      "message": "{day} has more than {maximum} blocks."
+    },
+    "program_invalid_block": {
+      "message": "Block {block} of {day} needs a start and a temperature."
+    },
+    "program_invalid_time": {
+      "message": "Block {block} of {day} has an invalid start time."
+    },
+    "program_invalid_temperature": {
+      "message": "Block {block} of {day} has an invalid temperature."
+    },
+    "program_first_block_not_midnight": {
+      "message": "The first block of {day} must start at 00:00."
+    },
+    "program_not_increasing": {
+      "message": "Block {block} of {day} must start after the previous block."
+    },
+    "program_out_of_range": {
+      "message": "Block {block} of {day} has {temperature}, outside the range {minimum} to {maximum}."
+    }
+  }
+}

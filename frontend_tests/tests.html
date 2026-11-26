@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Temperature Scheduler – unit and DOM tests</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+    <script type="module">
+      import { freezeTime, defineStubs, fakeHass, snapshot } from "./fixtures.js";
+
+      freezeTime();
+      defineStubs();
+
+      const model = await import("../custom_components/temperature_scheduler/frontend/model.js");
+      const { translator, STRING_TABLES } = await import("../custom_components/temperature_scheduler/frontend/i18n.js");
+      await import("../custom_components/temperature_scheduler/frontend/temperature-scheduler-card.js");
+
+      const results = [];
+      const eq = (actual, expected, label = "") => {
+        const a = JSON.stringify(actual);
+        const e = JSON.stringify(expected);
+        if (a !== e) throw new Error(`${label} expected ${e}, got ${a}`);
+      };
+      const ok = (value, label) => {
+        if (!value) throw new Error(`${label} is not truthy`);
+      };
+      async function test(name, fn) {
+        try {
+          await fn();
+          results.push(`ok   ${name}`);
+        } catch (err) {
+          results.push(`FAIL ${name}: ${err.message}`);
+        }
+      }
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+      /* ------------------------------------------------------------- model -- */
+      await test("parseTime / formatTime", () => {
+        eq(model.parseTime("06:30"), 390);
+        eq(model.parseTime("24:00"), 1440);
+        ok(Number.isNaN(model.parseTime("25:00")), "invalid hour");
+        eq(model.formatTime(1440), "24:00");
+      });
+      await test("toEditable / fromEditable round trip", () => {
+        const program = snapshot().program;
+        eq(model.fromEditable(model.toEditable(program)), program);
+      });
+      await test("splitBlock snaps to the middle", () => {
+        const blocks = [{ start: 0, temperature: 20 }, { start: 600, temperature: 21 }];
+        eq(model.splitBlock(blocks, 0, 15), [{ start: 0, temperature: 20 }, { start: 300, temperature: 20 }, { start: 600, temperature: 21 }]);
+        eq(model.splitBlock([{ start: 0, temperature: 20 }, { start: 20, temperature: 21 }], 0, 15), null);
+      });
+      await test("deleteBlock gives the time to a neighbour", () => {
+        const blocks = [{ start: 0, temperature: 18 }, { start: 360, temperature: 21 }, { start: 1140, temperature: 18 }];
+        eq(model.deleteBlock(blocks, 1), [{ start: 0, temperature: 18 }, { start: 1140, temperature: 18 }]);
+        eq(model.deleteBlock(blocks, 0), [{ start: 0, temperature: 21 }, { start: 1140, temperature: 18 }]);
+        eq(model.deleteBlock([{ start: 0, temperature: 18 }], 0), null);
+      });
+      await test("moveBoundary keeps a gap to the neighbours", () => {
+        const blocks = [{ start: 0, temperature: 18 }, { start: 360, temperature: 21 }, { start: 1140, temperature: 18 }];
+        eq(model.moveBoundary(blocks, 1, 1200, 15)[1].start, 1125);
+        eq(model.moveBoundary(blocks, 1, -50, 15)[1].start, 15);
+        eq(model.moveBoundary(blocks, 2, 1500, 15)[2].start, 1425);
+        eq(model.moveBoundary(blocks, 0, 100, 15)[0].start, 0);
+      });
+      await test("normalizeTemperature clamps and rounds to the step", () => {
+        const range = { min: 18, max: 22, step: 0.5 };
+        eq(model.normalizeTemperature(19.26, range), 19.5);
+        eq(model.normalizeTemperature(30, range), 22);
+        eq(model.normalizeTemperature(41.6, { min: 28, max: 55, step: 1 }), 42);
+      });
+      await test("validateProgram finds problems", () => {
+        const program = model.toEditable(snapshot().program);
+        eq(model.validateProgram(program, { min: 28, max: 55 }), null);
+        program.tue = [{ start: 30, temperature: 40 }];
+        eq(model.validateProgram(program, { min: 28, max: 55 }).reason, "first_block_not_midnight");
+        program.tue = [{ start: 0, temperature: 70 }];
+        eq(model.validateProgram(program, { min: 28, max: 55 }), { day: "tue", index: 0, reason: "out_of_range" });
+      });
+      await test("colors: default gradient and configured stops", () => {
+        const scale = model.colorScale(undefined, [38, 42, 46]);
+        eq(scale(38), [142, 197, 238]);
+        eq(scale(42), [246, 207, 122]);
+        eq(scale(46), [242, 154, 142]);
+        const custom = model.colorScale([{ temperature: 20, color: "#000000" }, { temperature: 22, color: [255, 255, 255] }], []);
+        eq(custom(21), [128, 128, 128]);
+        eq(custom(10), [0, 0, 0]);
+        eq(model.parseColor("#abc"), [170, 187, 204]);
+        eq(model.parseColor("rgb(1, 2, 3)"), [1, 2, 3]);
+        eq(model.parseColor("nope"), null);
+      });
+      await test("text color has enough contrast", () => {
+        eq(model.textColor([246, 207, 122]), "#1f1f1f");
+        eq(model.textColor([20, 40, 120]), "#ffffff");
+      });
+      await test("time zone helpers", () => {
+        eq(model.zonedNow(new Date("2026-11-26T13:15:00Z"), "Europe/Warsaw"), { date: "2026-11-26", minutes: 855 });
+        eq(model.addDays("2026-11-30", 2), "2026-12-02");
+        eq(model.weekdayOf("2026-11-27"), "fri");
+        eq(model.dayLabel("2026-11-26", "pl"), "Czw 26");
+        eq(model.dayLabel("2026-11-29", "en", false), "Sun");
+      });
+      await test("formatting", () => {
+        eq(model.formatTemperature(21.5, "°C", "pl", 1), "21,5 °C");
+        eq(model.formatTemperature(42, "°C", "en", 0), "42 °C");
+        const units = { d: "d", h: "h", min: "min" };
+        eq(model.formatDuration(255 * 60000, units), "4 h 15 min");
+        eq(model.formatDuration(60 * 60000, units), "1 h");
+        eq(model.formatDuration(3 * 1440 * 60000 + 120 * 60000, units), "3 d 2 h");
+      });
+      await test("translations: Polish has every English key", () => {
+        const missing = Object.keys(STRING_TABLES.en).filter((key) => !(key in STRING_TABLES.pl));
+        eq(missing, []);
+        eq(translator("pl")("copy_day", { day: "Pon" }), "Kopiuj Pon");
+        eq(translator("de")("save"), "Save");
+      });
+
+      /* -------------------------------------------------------------- card -- */
+      async function mountCard(options = {}) {
+        const hass = fakeHass(options);
+        const card = document.createElement("temperature-scheduler-card");
+        card.setConfig({ type: "custom:temperature-scheduler-card", entity: "switch.harmonogram_cwu", ...(options.config ?? {}) });
+        document.body.append(card);
+        card.hass = hass;
+        await tick();
+        await tick();
+        return { card, hass, root: card.shadowRoot };
+      }
+
+      await test("card renders the week Monday to Sunday with temperatures", async () => {
+        const { card, root } = await mountCard();
+        const labels = [...root.querySelectorAll(".day .label")].map((element) => element.textContent);
+        eq(labels, ["Pon 30", "Wt 1", "Śr 2", "Czw 26", "Pt 27", "Sob 28", "Niedz 29"]);
+        eq(root.querySelector(".label.today").textContent, "Czw 26");
+        eq(root.querySelectorAll(".bar .now").length, 1);
+        ok(root.querySelector(".sub").textContent.includes("Teraz 42 °C"), "status");
+        ok(root.querySelector(".sub").textContent.includes("46 °C od 18:30"), "next change");
+        ok(root.querySelector(".sub").textContent.includes("za 4 h 15 min"), "countdown");
+        eq(root.querySelector(".chip.wake").textContent.trim(), "Pt 05:00");
+        eq(root.querySelectorAll(".axis span")[4].textContent, "24:00");
+        const legend = [...root.querySelectorAll(".legend .item")].map((element) => element.textContent.trim());
+        eq(legend, ["38 °C", "42 °C", "46 °C", "Teraz (14:15)", "Zmieniona pobudka"]);
+        card.remove();
+      });
+
+      await test("card shows Off when the schedule is disabled", async () => {
+        const { card, root } = await mountCard({ data: snapshot({ enabled: false }) });
+        eq(root.querySelector(".chip.off").textContent, "Wył.");
+        ok(root.querySelector(".sub").textContent.startsWith("Harmonogram wyłączony"), "status");
+        card.remove();
+      });
+
+      await test("card requires an entity of the integration", async () => {
+        const card = document.createElement("temperature-scheduler-card");
+        let error;
+        try {
+          card.setConfig({ entity: 5 });
+        } catch (err) {
+          error = err;
+        }
+        ok(error, "invalid entity throws");
+        card.setConfig({});
+        document.body.append(card);
+        card.hass = fakeHass();
+        await tick();
+        eq(card.shadowRoot.querySelector(".message").textContent, "Wybierz encję harmonogramu");
+        card.remove();
+      });
+
+      await test("editor: copy, paste, split, drag, temperature, save", async () => {
+        const { card, hass, root } = await mountCard();
+        root.querySelector(".card").click();
+        await tick();
+        const editor = root.querySelector("temperature-scheduler-editor-dialog");
+        const dialog = editor.shadowRoot.querySelector("dialog");
+        ok(dialog.open, "dialog opens on click");
+        const $ = (selector) => editor.shadowRoot.querySelector(selector);
+        const $$ = (selector) => [...editor.shadowRoot.querySelectorAll(selector)];
+        eq($(".day-row.selected .day-name").textContent.trim(), "Czw");
+
+        // Copy Saturday and paste it into Tuesday.
+        $('[data-copy="sat"]').click();
+        ok($(".copied").textContent.includes("Sob"), "copied label");
+        $('[data-paste="tue"]').click();
+        eq(editor._program.tue, editor._program.sat);
+        ok($(".status").textContent.includes("1 niezapisana zmiana"), "dirty counter");
+
+        // Select Wednesday, split the second block.
+        $('.day-name[data-day="wed"]').click();
+        $('.big .seg[data-index="1"]').click();
+        eq($(".where").textContent.includes("blok 2 z 5"), true);
+        $('[data-action="split"]').click();
+        eq(editor._program.wed.length, 6);
+        eq(editor._program.wed[2], { start: 405, temperature: 46 });
+
+        // Drag the boundary at 06:45 to 07:30 (snap 15 min).
+        const bar = $(".big");
+        bar.getBoundingClientRect = () => ({ left: 0, width: 1440, top: 0, height: 64 });
+        bar.setPointerCapture = () => {};
+        bar.releasePointerCapture = () => {};
+        const handle = $('.handle[data-index="2"]');
+        handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 405 }));
+        bar.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 452 }));
+        bar.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 452 }));
+        eq(editor._program.wed[2].start, 450);
+
+        // Keyboard on a handle moves by the snap.
+        $('.big .seg[data-index="2"]').click();
+        const keyHandle = $('.handle[data-index="2"]');
+        keyHandle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        eq(editor._program.wed[2].start, 465);
+
+        // Change the temperature of the selected block.
+        $('[data-action="increase"]').click();
+        eq(editor._program.wed[2].temperature, 47);
+        const range = $(".range");
+        range.value = "40";
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+        eq(editor._program.wed[2].temperature, 40);
+        eq($(".value").textContent, "40 °C");
+
+        // End time input of the selected block.
+        const end = $(".end");
+        end.value = "09:00";
+        end.dispatchEvent(new Event("change", { bubbles: true }));
+        eq(editor._program.wed[3].start, 540);
+
+        // Delete the block again.
+        $('[data-action="delete"]').click();
+        eq(editor._program.wed.length, 5);
+
+        $('[data-action="save"]').click();
+        await tick();
+        const update = hass.calls.ws.find((message) => message.type === "temperature_scheduler/update");
+        ok(update, "update sent");
+        eq(update.entity_id, "switch.harmonogram_cwu");
+        eq(update.program.tue, snapshot().program.sat);
+        eq(update.program.wed[0], { start: "00:00", temperature: 38 });
+        ok(!dialog.open, "dialog closes after saving");
+        card.remove();
+      });
+
+      await test("editor: toggle and discard confirmation", async () => {
+        const { card, hass, root } = await mountCard();
+        root.querySelector(".card").click();
+        await tick();
+        const editor = root.querySelector("temperature-scheduler-editor-dialog");
+        const $ = (selector) => editor.shadowRoot.querySelector(selector);
+        const toggle = $(".enabled");
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event("change", { bubbles: true }));
+        await tick();
+        eq(hass.calls.services.at(-1), { domain: "switch", service: "turn_off", serviceData: {}, target: { entity_id: "switch.harmonogram_cwu" } });
+        $('[data-paste="mon"]').disabled = false;
+        $('[data-copy="sun"]').click();
+        $('[data-paste="mon"]').click();
+        $('[data-action="cancel"]').click();
+        ok(!$(".confirm").hidden, "asks before discarding");
+        ok($("dialog").open, "still open");
+        $('[data-action="discard"]').click();
+        ok(!$("dialog").open, "closed after discard");
+        card.remove();
+      });
+
+      await test("wake-up dialog: preview, presets and save", async () => {
+        const { card, hass, root } = await mountCard();
+        root.querySelector(".chip.wake").click();
+        await tick();
+        await tick();
+        const wake = root.querySelector("temperature-scheduler-wake-up-dialog");
+        const $ = (selector) => wake.shadowRoot.querySelector(selector);
+        ok($("dialog").open, "wake-up dialog opens");
+        ok(!root.querySelector("temperature-scheduler-editor-dialog")?.shadowRoot?.querySelector("dialog")?.open, "editor stays closed");
+        eq($(".time").value, "05:00");
+        const preview = $(".preview").textContent;
+        ok(preview.includes("−1 h 30 min"), `shift in preview: ${preview}`);
+        ok(preview.includes("CWU: 46 °C od 03:30 (zamiast 05:00)"), `moves in preview: ${preview}`);
+        const presets = [...wake.shadowRoot.querySelectorAll(".presets .chip")].map((element) => element.textContent);
+        eq(presets, ["Zwykła · 06:30", "Jak w weekend · 08:30", "−30 min", "+30 min"]);
+        wake.shadowRoot.querySelectorAll(".presets .chip")[3].click();
+        await tick();
+        eq($(".time").value, "05:30");
+        $('[data-action="save"]').click();
+        await tick();
+        eq(hass.calls.services.at(-1), { domain: "temperature_scheduler", service: "set_wake_up", serviceData: { date: "2026-11-27", time: "05:30" }, target: undefined });
+        card.remove();
+      });
+
+      await test("time field: 24 h value, typing, arrows and validation", async () => {
+        const field = document.createElement("temperature-scheduler-time");
+        field.setAttribute("step", "15");
+        document.body.append(field);
+        const [hours, minutes] = field.shadowRoot.querySelectorAll("input");
+        const changes = [];
+        field.addEventListener("change", () => changes.push(field.value));
+        field.value = "06:30";
+        eq([hours.value, minutes.value], ["06", "30"]);
+        hours.value = "7";
+        hours.dispatchEvent(new Event("change"));
+        eq(field.value, "07:30");
+        minutes.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+        eq(field.value, "07:45");
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        eq(field.value, "06:45");
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        hours.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+        eq(field.value, "23:45", "wraps around midnight");
+        hours.value = "25";
+        hours.dispatchEvent(new Event("change"));
+        eq([field.value, hours.value], ["23:45", "23"], "invalid hour is reverted");
+        minutes.value = "";
+        minutes.dispatchEvent(new Event("change"));
+        eq(minutes.value, "45", "empty minutes are reverted");
+        eq(changes.length, 10);
+        field.disabled = true;
+        ok(hours.disabled && minutes.disabled && field.hasAttribute("disabled"), "disabled");
+        field.remove();
+      });
+
+      await test("wake-up dialog: restore typical", async () => {
+        const { card, hass, root } = await mountCard();
+        root.querySelector(".chip.wake").click();
+        await tick();
+        const wake = root.querySelector("temperature-scheduler-wake-up-dialog");
+        wake.shadowRoot.querySelector('[data-action="restore"]').click();
+        await tick();
+        eq(hass.calls.services.at(-1).service, "clear_wake_up");
+        eq(hass.calls.services.at(-1).serviceData, { date: "2026-11-27" });
+        card.remove();
+      });
+
+      await test("card picker registration", () => {
+        const entry = window.customCards.find((card) => card.type === "temperature-scheduler-card");
+        ok(entry, "registered");
+        const hass = fakeHass();
+        eq(entry.getEntitySuggestion(hass, "switch.harmonogram_cwu").config.entity, "switch.harmonogram_cwu");
+        eq(entry.getEntitySuggestion(hass, "switch.other"), null);
+        const Card = customElements.get("temperature-scheduler-card");
+        eq(Card.getStubConfig(hass).entity, "switch.harmonogram_cwu");
+        const form = Card.getConfigForm();
+        eq(form.schema[0].selector.entity.filter, { integration: "temperature_scheduler", domain: "switch" });
+      });
+
+      const failed = results.filter((line) => line.startsWith("FAIL"));
+      document.querySelector("#result").textContent = `${results.join("\n")}\n${failed.length ? `FAILED ${failed.length}` : `ALL PASSED ${results.length}`}`;
+    </script>
+  </body>
+</html>

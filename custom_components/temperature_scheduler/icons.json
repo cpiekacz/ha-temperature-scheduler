@@ -1,0 +1,47 @@
+{
+  "entity": {
+    "switch": {
+      "schedule": {
+        "default": "mdi:calendar-clock",
+        "state": {
+          "off": "mdi:calendar-remove"
+        }
+      }
+    },
+    "sensor": {
+      "setpoint": {
+        "default": "mdi:thermometer-auto"
+      },
+      "next_change": {
+        "default": "mdi:clock-end"
+      },
+      "wake_up_today": {
+        "default": "mdi:alarm"
+      }
+    },
+    "time": {
+      "wake_up": {
+        "default": "mdi:alarm"
+      }
+    },
+    "button": {
+      "wake_up_reset": {
+        "default": "mdi:alarm-off"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "service": "mdi:calendar-edit"
+    },
+    "get_schedule": {
+      "service": "mdi:calendar-search"
+    },
+    "set_wake_up": {
+      "service": "mdi:alarm-plus"
+    },
+    "clear_wake_up": {
+      "service": "mdi:alarm-off"
+    }
+  }
+}

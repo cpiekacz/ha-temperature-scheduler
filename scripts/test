@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run the Python tests with coverage (config flow must stay at 100 %).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+.venv/bin/python -m pytest tests -q -p no:cacheprovider \
+  --cov --cov-report=term-missing --cov-fail-under=95 "$@"

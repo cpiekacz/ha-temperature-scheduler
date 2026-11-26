@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Temperature Scheduler – screenshot harness</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body {
+        font-family: Roboto, "Noto Sans", sans-serif;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+      }
+      body.light {
+        --bg: #f2f4f5;
+        --primary-color: #03a9f4;
+        --primary-text-color: #212121;
+        --secondary-text-color: #727272;
+        --card-background-color: #ffffff;
+        --secondary-background-color: #ececec;
+        --divider-color: #e0e0e0;
+        --error-color: #db4437;
+        --orange-color: #e65100;
+      }
+      body.dark {
+        --bg: #111111;
+        --primary-color: #03a9f4;
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9b9b9b;
+        --card-background-color: #1c1c1c;
+        --secondary-background-color: #2b2b2b;
+        --divider-color: rgba(225, 225, 225, 0.12);
+        --error-color: #ef5350;
+        --orange-color: #ffa726;
+      }
+      #wrap {
+        width: var(--card-width, 560px);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap"></div>
+    <script type="module">
+      import { freezeTime, defineStubs, fakeHass } from "./fixtures.js";
+
+      const params = new URLSearchParams(location.search);
+      const language = params.get("lang") || "pl";
+      document.body.className = params.get("theme") || "light";
+      document.documentElement.lang = language;
+      document.body.style.setProperty("--card-width", `${params.get("width") || 560}px`);
+      freezeTime();
+      defineStubs();
+      await import("../custom_components/temperature_scheduler/frontend/temperature-scheduler-card.js");
+
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const card = document.createElement("temperature-scheduler-card");
+      card.setConfig({ type: "custom:temperature-scheduler-card", entity: "switch.harmonogram_cwu" });
+      document.querySelector("#wrap").append(card);
+      card.hass = fakeHass({ language });
+      await wait(50);
+
+      const view = params.get("view") || "card";
+      if (view === "editor") {
+        card.shadowRoot.querySelector(".card").click();
+        await wait(20);
+        const editor = card.shadowRoot.querySelector("temperature-scheduler-editor-dialog").shadowRoot;
+        editor.querySelector('[data-copy="mon"]').click();
+        editor.querySelector('.day-name[data-day="wed"]').click();
+        editor.querySelector('.big .seg[data-index="1"]').click();
+        editor.querySelector('[data-action="increase"]').click();
+        editor.querySelector('[data-action="decrease"]').click();
+        editor.querySelector('[data-action="decrease"]').click();
+      }
+      if (view === "wake") {
+        card.shadowRoot.querySelector(".chip.wake").click();
+        await wait(20);
+      }
+      document.body.dataset.ready = "1";
+    </script>
+  </body>
+</html>
