@@ -10,24 +10,23 @@ import probatio
 
 from .const import (
     ATTR_DATE,
+    ATTR_MINUTES,
     ATTR_PROGRAM,
-    ATTR_TIME,
     DOMAIN,
-    SERVICE_CLEAR_WAKE_UP,
+    SERVICE_CLEAR_MORNING_SHIFT,
     SERVICE_GET_SCHEDULE,
+    SERVICE_SET_MORNING_SHIFT,
     SERVICE_SET_SCHEDULE,
-    SERVICE_SET_WAKE_UP,
 )
-from .model import parse_time
-from .runtime import HubRuntime, WakeUpError
+from .runtime import HubRuntime, ShiftError
 
-SET_WAKE_UP_SCHEMA = probatio.Schema(
+SET_MORNING_SHIFT_SCHEMA = probatio.Schema(
     {
-        probatio.Required(ATTR_TIME): cv.time,
+        probatio.Required(ATTR_MINUTES): probatio.Coerce(int),
         probatio.Optional(ATTR_DATE): cv.date,
     }
 )
-CLEAR_WAKE_UP_SCHEMA = probatio.Schema({probatio.Optional(ATTR_DATE): cv.date})
+CLEAR_MORNING_SHIFT_SCHEMA = probatio.Schema({probatio.Optional(ATTR_DATE): cv.date})
 
 
 def loaded_hub(hass: HomeAssistant) -> HubRuntime:
@@ -40,26 +39,22 @@ def loaded_hub(hass: HomeAssistant) -> HubRuntime:
     return hub
 
 
-def _wake_up_error(err: WakeUpError) -> ServiceValidationError:
-    return ServiceValidationError(
-        translation_domain=DOMAIN,
-        translation_key=f"wake_up_{err.reason}",
-        translation_placeholders=err.placeholders,
-    )
-
-
-async def _async_set_wake_up(call: ServiceCall) -> None:
+async def _async_set_morning_shift(call: ServiceCall) -> None:
     hub = loaded_hub(call.hass)
     try:
-        await hub.async_set_wake_up(
-            parse_time(call.data[ATTR_TIME]), call.data.get(ATTR_DATE)
+        await hub.async_set_morning_shift(
+            call.data[ATTR_MINUTES], call.data.get(ATTR_DATE)
         )
-    except WakeUpError as err:
-        raise _wake_up_error(err) from err
+    except ShiftError as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key=f"morning_shift_{err.reason}",
+            translation_placeholders=err.placeholders,
+        ) from err
 
 
-async def _async_clear_wake_up(call: ServiceCall) -> None:
-    await loaded_hub(call.hass).async_clear_wake_up(call.data.get(ATTR_DATE))
+async def _async_clear_morning_shift(call: ServiceCall) -> None:
+    await loaded_hub(call.hass).async_clear_morning_shift(call.data.get(ATTR_DATE))
 
 
 @callback
@@ -83,11 +78,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
-        DOMAIN, SERVICE_SET_WAKE_UP, _async_set_wake_up, schema=SET_WAKE_UP_SCHEMA
+        DOMAIN,
+        SERVICE_SET_MORNING_SHIFT,
+        _async_set_morning_shift,
+        schema=SET_MORNING_SHIFT_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_CLEAR_WAKE_UP,
-        _async_clear_wake_up,
-        schema=CLEAR_WAKE_UP_SCHEMA,
+        SERVICE_CLEAR_MORNING_SHIFT,
+        _async_clear_morning_shift,
+        schema=CLEAR_MORNING_SHIFT_SCHEMA,
     )

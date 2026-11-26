@@ -28,4 +28,4 @@ shot card-dark "view=card&theme=dark" 760,570
 shot card-narrow "view=card&theme=light&width=380" 600,450
 shot editor-light "view=editor&theme=light" 1000,750
 shot editor-dark "view=editor&theme=dark" 1000,750
-shot wake-light "view=wake&theme=light" 800,600
+shot shift-light "view=shift&theme=light" 800,600

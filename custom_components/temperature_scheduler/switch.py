@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, ServiceResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import ATTR_LAST_ERROR, ATTR_TARGET_ENTITY_ID, DOMAIN
+from .const import ATTR_LAST_ERROR, ATTR_MORNING_SHIFT, ATTR_TARGET_ENTITY_ID, DOMAIN
 from .entity import ScheduleEntity
 from .model import InvalidProgramError
 from .runtime import SchedulerConfigEntry, ScheduleRuntime
@@ -53,9 +53,10 @@ class ScheduleSwitch(ScheduleEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the target and the last error."""
+        """Return the target, today's morning shift and the last error."""
         return {
             ATTR_TARGET_ENTITY_ID: self.runtime.target_entity_id,
+            ATTR_MORNING_SHIFT: self.runtime.morning_shift,
             ATTR_LAST_ERROR: self.runtime.last_error,
         }
 
@@ -90,5 +91,10 @@ class ScheduleSwitch(ScheduleEntity, SwitchEntity):
                 "temperature": runtime.scheduled_value(),
                 "next_change": runtime.next.at.isoformat() if runtime.next else None,
                 "next_temperature": runtime.next.temperature if runtime.next else None,
+                "follow_morning_shift": runtime.follow_morning_shift,
+                "morning_shifts": {
+                    day.isoformat(): minutes
+                    for day, minutes in runtime.hub.shifts().items()
+                },
             },
         )

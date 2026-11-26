@@ -1,4 +1,4 @@
-// Temperature Scheduler card: weekly preview, block editor and wake-up dialog.
+// Temperature Scheduler card: weekly preview, block editor and morning shift dialog.
 // Plain Web Components and native platform features (dialog, input type=range,
 // Pointer Events); no framework and no build step.
 import { ICONS } from "./icons.js";
@@ -13,9 +13,11 @@ import {
   dayLabel,
   deleteBlock,
   formatDuration,
+  formatShift,
   formatTemperature,
   formatTime,
   fromEditable,
+  longDayLabel,
   moveBoundary,
   normalizeTemperature,
   parseTime,
@@ -26,14 +28,13 @@ import {
   textColor,
   toEditable,
   validateProgram,
-  weekdayOf,
   zonedNow,
 } from "./model.js";
 
 const DOMAIN = "temperature_scheduler";
 const CARD_TYPE = "temperature-scheduler-card";
 const EDITOR_TAG = "temperature-scheduler-editor-dialog";
-const WAKE_TAG = "temperature-scheduler-wake-up-dialog";
+const SHIFT_TAG = "temperature-scheduler-morning-shift-dialog";
 const TIME_TAG = "temperature-scheduler-time";
 const DOCS_URL = "https://github.com/cpiekacz/ha-temperature-scheduler";
 const LABEL_MIN_WIDTH = 44;
@@ -86,7 +87,7 @@ const SHARED_STYLE = `
     --ts-bar: var(--secondary-background-color, #ececec);
     --ts-divider: var(--divider-color, #e0e0e0);
     --ts-now: var(--error-color, #db4437);
-    --ts-wake: var(--orange-color, #e65100);
+    --ts-accent: var(--orange-color, #e65100);
     --ts-surface: var(--card-background-color, var(--ha-card-background, #fff));
     --ts-selected: color-mix(in srgb, var(--ts-primary) 12%, transparent);
   }
@@ -238,7 +239,7 @@ class TemperatureSchedulerCard extends HTMLElement {
       this._render();
     }
     this._editor?.setHass(hass);
-    this._wake?.setHass(hass);
+    this._shift?.setHass(hass);
   }
 
   get hass() {
@@ -282,7 +283,7 @@ class TemperatureSchedulerCard extends HTMLElement {
           this._error = undefined;
           this._render();
           this._editor?.setData(data);
-          this._wake?.setData(data);
+          this._shift?.setData(data);
         },
         { type: `${DOMAIN}/subscribe`, entity_id: entity },
       );
@@ -320,9 +321,9 @@ class TemperatureSchedulerCard extends HTMLElement {
 
   _onClick(event) {
     const action = event.target.closest("[data-action]")?.dataset.action;
-    if (action === "wake") {
+    if (action === "shift") {
       event.stopPropagation();
-      this._openWakeUp();
+      this._openShift();
       return;
     }
     if (event.target.closest(".card")) this._openEditor();
@@ -380,14 +381,15 @@ class TemperatureSchedulerCard extends HTMLElement {
       if (!day) return "";
       const isToday = day.date === now.date;
       const label = dayLabel(day.date, language);
-      const wake = day.wake_up
-        ? `<span class="wake-mark" title="${escapeHtml(`${t("legend_wake")}: ${clock(parseTime(day.wake_up.time))}`)}">${icon("alarm", 14)}</span>`
+      const shift = day.shift ? formatShift(day.shift, t("units")) : "";
+      const mark = shift
+        ? `<span class="shift-mark" title="${escapeHtml(`${t("legend_shift")}: ${shift}`)}">${escapeHtml(shift)}</span>`
         : "";
       const nowLine = isToday
         ? `<div class="now" style="left: calc(${(now.minutes / MINUTES_PER_DAY) * 100}% - 1px)"></div>`
         : "";
       return `
-        <div class="day"><span class="label${isToday ? " today" : ""}">${escapeHtml(label)}</span>${wake}</div>
+        <div class="day"><span class="label${isToday ? " today" : ""}">${escapeHtml(label)}</span>${mark}</div>
         <div class="bar">${this._segments(day.blocks, scale, fmt)}${nowLine}</div>`;
     }).join("");
 
@@ -403,16 +405,21 @@ class TemperatureSchedulerCard extends HTMLElement {
             .map((value) => `<span class="item"><i style="background:${cssColor(scale(value))}"></i>${escapeHtml(fmt(value))}</span>`)
             .join("")}
           <span class="item"><b class="now-swatch"></b>${escapeHtml(t("legend_now", { time: clock(now.minutes) }))}</span>
-          ${upcoming.some((day) => day.wake_up) ? `<span class="item wake">${icon("alarm", 14)}${escapeHtml(t("legend_wake"))}</span>` : ""}
+          ${upcoming.some((day) => day.shift) ? `<span class="item shift">${icon("weatherSunsetUp", 14)}${escapeHtml(t("legend_shift"))}</span>` : ""}
         </div>`
       : "";
 
-    const nextWake = upcoming.find((day) => day.wake_up);
-    const wakeChip = nextWake
-      ? `<button class="chip wake active" data-action="wake" title="${escapeHtml(t("wake_up"))}">${icon("alarm", 16)}${escapeHtml(
-          `${dayLabel(nextWake.date, language, false)} ${clock(parseTime(nextWake.wake_up.time))}`,
+    // The nearest morning shift (of any schedule) opens the morning shift dialog.
+    const [shiftDate, shiftMinutes] =
+      Object.entries(data.morning_shift?.shifts ?? {})
+        .filter(([date, minutes]) => date >= now.date && minutes)
+        .sort(([first], [second]) => first.localeCompare(second))[0] ?? [];
+    const shiftTitle = escapeHtml(t("morning_shift"));
+    const shiftChip = shiftDate
+      ? `<button class="chip shift active" data-action="shift" title="${shiftTitle}">${icon("weatherSunsetUp", 16)}${escapeHtml(
+          `${dayLabel(shiftDate, language, shiftDate >= addDays(now.date, 7))} ${formatShift(shiftMinutes, t("units"))}`,
         )}</button>`
-      : `<button class="chip wake" data-action="wake" title="${escapeHtml(t("wake_up"))}" aria-label="${escapeHtml(t("wake_up"))}">${icon("alarm", 16)}</button>`;
+      : `<button class="chip shift" data-action="shift" title="${shiftTitle}" aria-label="${shiftTitle}">${icon("weatherSunsetUp", 16)}</button>`;
 
     const current = data.current;
     const tempChip = this._config.hide_state
@@ -437,7 +444,7 @@ class TemperatureSchedulerCard extends HTMLElement {
               .map((part) => `<span class="part">${escapeHtml(part)}</span>`)
               .join(" · ")}</div>
           </div>
-          <div class="chips">${wakeChip}${tempChip}</div>
+          <div class="chips">${shiftChip}${tempChip}</div>
         </div>
         <div class="grid">
           <div></div><div class="axis">${axis}</div>
@@ -524,11 +531,11 @@ class TemperatureSchedulerCard extends HTMLElement {
     this._editor.open({ hass: this._hass, data: this._data, config: this._config, entityId: this._config.entity });
   }
 
-  _openWakeUp() {
+  _openShift() {
     if (!this._data?.available || !this._hass) return;
-    this._wake ??= document.createElement(WAKE_TAG);
-    if (!this._wake.isConnected) this.shadowRoot.append(this._wake);
-    this._wake.open({ hass: this._hass, data: this._data });
+    this._shift ??= document.createElement(SHIFT_TAG);
+    if (!this._shift.isConnected) this.shadowRoot.append(this._shift);
+    this._shift.open({ hass: this._hass, data: this._data });
   }
 }
 
@@ -556,8 +563,8 @@ const CARD_STYLE = `
     border-radius: 14px; font-size: 13px; font-weight: 500; border: 1px solid transparent; white-space: nowrap;
   }
   .chip.off { background: var(--ts-bar); color: var(--ts-text-2); }
-  .chip.wake { background: transparent; border-color: var(--ts-divider); color: var(--ts-text-2); cursor: pointer; padding: 0 7px; }
-  .chip.wake.active { border-color: color-mix(in srgb, var(--ts-wake) 45%, transparent); color: var(--ts-wake); padding: 0 10px; }
+  .chip.shift { background: transparent; border-color: var(--ts-divider); color: var(--ts-text-2); cursor: pointer; padding: 0 7px; }
+  .chip.shift.active { border-color: color-mix(in srgb, var(--ts-accent) 45%, transparent); color: var(--ts-accent); padding: 0 10px; }
   .grid { display: grid; grid-template-columns: max-content 1fr; column-gap: 8px; row-gap: 6px; align-items: center; }
   .axis { position: relative; height: 16px; font-size: 12px; color: var(--ts-text-2); }
   .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
@@ -566,14 +573,17 @@ const CARD_STYLE = `
   .day { display: flex; align-items: center; gap: 2px; font-size: 14px; color: var(--ts-text); min-height: 28px; }
   .label { padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
   .label.today { color: var(--ts-primary); font-weight: 500; background: var(--ts-selected); }
-  .wake-mark { color: var(--ts-wake); display: inline-flex; }
+  .shift-mark {
+    font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 8px; margin-left: 4px; white-space: nowrap;
+    background: color-mix(in srgb, var(--ts-accent) 14%, transparent); color: var(--ts-accent);
+  }
   .bar { position: relative; height: 26px; border-radius: 6px; }
   .now { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--ts-now); }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 13px; color: var(--ts-text-2); align-items: center; }
   .legend .item { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
   .legend .now-swatch { width: 2px; height: 14px; background: var(--ts-now); display: inline-block; }
-  .legend .wake { color: var(--ts-wake); }
+  .legend .shift { color: var(--ts-accent); }
   .chips { display: flex; gap: 8px; align-items: center; flex: none; }
   /* The chips stay on the right; the status line wraps instead. Only very narrow cards
      (for example a single grid column on a phone) move them under the title. */
@@ -1222,7 +1232,7 @@ const EDITOR_STYLE = `
     margin: 8px calc(-1 * var(--pad-x)) calc(-1 * var(--pad-y)); padding: 10px var(--pad-x) var(--pad-y);
     background: var(--ts-surface);
   }
-  footer .status { flex: 1; font-size: 13px; color: var(--ts-wake); }
+  footer .status { flex: 1; font-size: 13px; color: var(--ts-accent); }
   footer .confirm { flex: 1; display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 14px; }
   footer .confirm span { flex: 1; }
   footer .buttons { display: flex; gap: 8px; }
@@ -1238,9 +1248,12 @@ const EDITOR_STYLE = `
   }
 `;
 
-/* ---------------------------------------------------------- wake-up dialog -- */
+/* ----------------------------------------------------- morning shift dialog -- */
 
-class WakeUpDialog extends HTMLElement {
+const SHIFT_PRESETS = [-120, -60, 0, 60, 120];
+
+/** Sets, changes or removes the one-time morning shift of a day (for all schedules). */
+class MorningShiftDialog extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -1255,14 +1268,23 @@ class WakeUpDialog extends HTMLElement {
     if (this._dialog?.open) this._render();
   }
 
+  get _settings() {
+    return this._data?.morning_shift ?? {};
+  }
+
+  _saved(date) {
+    return this._settings.shifts?.[date] ?? 0;
+  }
+
   open({ hass, data }) {
     this._hass = hass;
     this._data = data;
     this._t = translator(languageOf(hass));
-    const wake = data.wake_up;
     this._today = data.upcoming?.[0]?.date ?? zonedNow(new Date(), timeZoneOf(hass)).date;
-    this._date = wake?.next?.date ?? addDays(this._today, 1);
-    this._minute = parseTime(wake?.overrides?.[this._date] ?? wake?.next?.time ?? "06:30");
+    // The nearest morning: today until the end of the morning, then tomorrow.
+    const nearest = this._settings.nearest;
+    this._date = nearest && nearest >= this._today ? nearest : this._today;
+    this._minutes = this._saved(this._date);
     this._otherDay = this._date !== this._today && this._date !== addDays(this._today, 1);
     this._error = "";
     this._build();
@@ -1271,88 +1293,99 @@ class WakeUpDialog extends HTMLElement {
     this._dialog.showModal();
   }
 
-  _typical(date) {
-    return parseTime(this._data.wake_up?.typical?.[weekdayOf(date)] ?? "06:30");
-  }
-
   _build() {
     if (this._dialog) return;
     const t = this._t;
     this.shadowRoot.innerHTML = `
-      <style>${SHARED_STYLE}${WAKE_STYLE}</style>
+      <style>${SHARED_STYLE}${SHIFT_STYLE}</style>
       <dialog aria-labelledby="title">
         <div class="dialog" tabindex="-1" autofocus>
-          <h2 id="title">${icon("alarm", 26)}${escapeHtml(t("wake_up"))}</h2>
-          <div class="sub">${escapeHtml(t("wake_up_subtitle"))}</div>
+          <h2 id="title">${icon("weatherSunsetUp", 26)}${escapeHtml(t("morning_shift"))}</h2>
+          <div class="sub"></div>
           <div class="label">${escapeHtml(t("day"))}</div>
           <div class="chips dates"></div>
           <input type="date" class="other" hidden>
-          <div class="label" id="time-label">${escapeHtml(t("wake_up_time"))}</div>
-          <${TIME_TAG} class="time" step="5" role="group" aria-labelledby="time-label"></${TIME_TAG}>
+          <div class="label" id="shift-label">${escapeHtml(t("shift_label"))}</div>
+          <div class="stepper" role="group" aria-labelledby="shift-label">
+            <button class="icon-button" data-step="-1" aria-label="${escapeHtml(t("earlier"))}">${icon("minus")}</button>
+            <output class="value" aria-live="polite"></output>
+            <button class="icon-button" data-step="1" aria-label="${escapeHtml(t("later"))}">${icon("plus")}</button>
+          </div>
           <div class="chips presets"></div>
           <div class="preview" aria-live="polite"></div>
           <div class="error" role="alert" hidden></div>
           <footer>
-            <button class="text" data-action="restore">${escapeHtml(t("restore_typical"))}</button>
+            <button class="text" data-action="remove">${escapeHtml(t("remove_shift"))}</button>
             <button class="text" data-action="cancel">${escapeHtml(t("cancel"))}</button>
             <button class="filled" data-action="save">${escapeHtml(t("save"))}</button>
           </footer>
         </div>
       </dialog>`;
     const root = this.shadowRoot;
-    customElements.upgrade(root);
-    root.querySelector(".time").setLabels(t("hours"), t("minutes"));
     this._dialog = root.querySelector("dialog");
     root.addEventListener("click", (event) => this._onClick(event));
-    root.querySelector(".time").addEventListener("change", (event) => {
-      const minute = parseTime(event.target.value);
-      if (!Number.isNaN(minute)) {
-        this._minute = minute;
-        this._render();
-        this._preview();
-      }
-    });
     root.querySelector(".other").addEventListener("change", (event) => {
-      if (event.target.value) {
-        this._date = event.target.value;
-        this._render();
-        this._preview();
-      }
+      if (event.target.value) this._selectDate(event.target.value);
     });
   }
 
   _onClick(event) {
-    const target = event.target.closest("[data-action],[data-date],[data-preset]");
-    if (!target) return;
-    const { action, date, preset } = target.dataset;
-    if (date) {
-      this._otherDay = date === "other";
-      if (!this._otherDay) {
-        this._date = date;
-        this._minute = parseTime(this._data.wake_up?.overrides?.[date] ?? "") || this._typical(date);
-      }
+    const target = event.target.closest("[data-action],[data-date],[data-preset],[data-step]");
+    if (!target || target.disabled) return;
+    const { action, date, preset, step } = target.dataset;
+    if (date === "other") {
+      this._otherDay = true;
       this._render();
-      this._preview();
-      return;
+    } else if (date) {
+      this._otherDay = false;
+      this._selectDate(date);
+    } else if (preset != null) {
+      this._setMinutes(Number(preset));
+    } else if (step) {
+      this._setMinutes(this._minutes + Number(step) * (this._settings.step ?? 15));
+    } else if (action === "cancel") {
+      this._dialog.close();
+    } else if (action === "save") {
+      this._call("set_morning_shift", { date: this._date, minutes: this._minutes });
+    } else if (action === "remove") {
+      this._call("clear_morning_shift", { date: this._date });
     }
-    if (preset) {
-      this._minute = Math.min(Math.max(Number(preset), 0), MINUTES_PER_DAY - 5);
+  }
+
+  /** Show the saved shift of the chosen day (or none). */
+  _selectDate(date) {
+    this._date = date;
+    this._minutes = this._saved(date);
+    this._error = "";
+    this._render();
+    this._preview();
+  }
+
+  _setMinutes(minutes) {
+    const limit = this._settings.max ?? 360;
+    this._minutes = Math.min(Math.max(minutes, -limit), limit);
+    this._error = "";
+    this._render();
+    this._preview();
+  }
+
+  async _call(service, serviceData) {
+    try {
+      await this._hass.callService(DOMAIN, service, serviceData);
+      this._dialog.close();
+    } catch (err) {
+      this._error = err?.message || String(err);
       this._render();
-      this._preview();
-      return;
     }
-    if (action === "cancel") this._dialog.close();
-    if (action === "save") this._save();
-    if (action === "restore") this._restore();
   }
 
   async _preview() {
     const token = (this._previewToken = Symbol("preview"));
     try {
       const result = await this._hass.callWS({
-        type: `${DOMAIN}/wake_up/preview`,
+        type: `${DOMAIN}/morning_shift/preview`,
         date: this._date,
-        time: `${String(Math.floor(this._minute / 60)).padStart(2, "0")}:${String(this._minute % 60).padStart(2, "0")}`,
+        minutes: this._minutes,
       });
       if (token === this._previewToken) {
         this._previewData = result;
@@ -1366,43 +1399,17 @@ class WakeUpDialog extends HTMLElement {
     }
   }
 
-  async _save() {
-    const morningEnd = parseTime(this._data.wake_up?.morning_end ?? "12:00");
-    if (this._minute >= morningEnd) {
-      this._error = this._t("after_morning_end", { time: clockFormatter(this._hass)(morningEnd) });
-      this._render();
-      return;
-    }
-    try {
-      await this._hass.callService(DOMAIN, "set_wake_up", {
-        date: this._date,
-        time: `${String(Math.floor(this._minute / 60)).padStart(2, "0")}:${String(this._minute % 60).padStart(2, "0")}`,
-      });
-      this._dialog.close();
-    } catch (err) {
-      this._error = err?.message || String(err);
-      this._render();
-    }
-  }
-
-  async _restore() {
-    try {
-      await this._hass.callService(DOMAIN, "clear_wake_up", { date: this._date });
-      this._dialog.close();
-    } catch (err) {
-      this._error = err?.message || String(err);
-      this._render();
-    }
-  }
-
   _render() {
     const t = this._t;
     const language = languageOf(this._hass);
     const clock = clockFormatter(this._hass);
+    const settings = this._settings;
     const root = this.shadowRoot;
+    const label = (minutes) => formatShift(minutes, t("units"), t("shift_none"));
+    root.querySelector(".sub").textContent = t("shift_subtitle", { time: clock(parseTime(settings.morning_end ?? "12:00")) });
     const tomorrow = addDays(this._today, 1);
-    const dateChip = (value, label) =>
-      `<button class="chip${!this._otherDay && this._date === value ? " on" : ""}" data-date="${value}">${escapeHtml(label)}</button>`;
+    const dateChip = (value, text) =>
+      `<button class="chip${!this._otherDay && this._date === value ? " on" : ""}" data-date="${value}">${escapeHtml(text)}</button>`;
     root.querySelector(".dates").innerHTML = [
       dateChip(this._today, t("today", { day: dayLabel(this._today, language).toLocaleLowerCase(language) })),
       dateChip(tomorrow, t("tomorrow", { day: dayLabel(tomorrow, language).toLocaleLowerCase(language) })),
@@ -1411,22 +1418,18 @@ class WakeUpDialog extends HTMLElement {
     const other = root.querySelector(".other");
     other.hidden = !this._otherDay;
     other.min = this._today;
-    other.max = addDays(this._today, this._data.wake_up?.days_ahead ?? 14);
+    other.max = addDays(this._today, settings.days_ahead ?? 14);
     if (this._otherDay) other.value = this._date;
-    const time = root.querySelector(".time");
-    time.value = `${String(Math.floor(this._minute / 60)).padStart(2, "0")}:${String(this._minute % 60).padStart(2, "0")}`;
-    const typical = this._typical(this._date);
-    const weekend = ["sat", "sun"].includes(weekdayOf(this._date));
-    const otherKind = parseTime(this._data.wake_up?.typical?.[weekend ? "mon" : "sat"] ?? "08:30");
-    root.querySelector(".presets").innerHTML = [
-      [typical, t("preset_typical", { time: clock(typical) })],
-      [otherKind, t(weekend ? "preset_workday" : "preset_weekend", { time: clock(otherKind) })],
-      [this._minute - 30, t("minus_30")],
-      [this._minute + 30, t("plus_30")],
-    ]
-      .map(([minute, label]) => `<button class="chip" data-preset="${minute}">${escapeHtml(label)}</button>`)
-      .join("");
-    root.querySelector('[data-action="restore"]').disabled = !this._data.wake_up?.overrides?.[this._date];
+    const limit = settings.max ?? 360;
+    root.querySelector(".value").textContent = label(this._minutes);
+    root.querySelector('[data-step="-1"]').disabled = this._minutes <= -limit;
+    root.querySelector('[data-step="1"]').disabled = this._minutes >= limit;
+    root.querySelector(".presets").innerHTML = SHIFT_PRESETS.map(
+      (minutes) =>
+        `<button class="chip${minutes === this._minutes ? " on" : ""}" data-preset="${minutes}">${escapeHtml(label(minutes))}</button>`,
+    ).join("");
+    // Only a saved shift can be removed; saving "None" removes it as well.
+    root.querySelector('[data-action="remove"]').hidden = !this._saved(this._date);
     const error = root.querySelector(".error");
     error.textContent = this._error;
     error.hidden = !this._error;
@@ -1440,53 +1443,47 @@ class WakeUpDialog extends HTMLElement {
       box.innerHTML = "";
       return;
     }
-    const clock = clockFormatter(this._hass);
     const language = languageOf(this._hass);
-    if (!preview.shift) {
-      box.innerHTML = escapeHtml(t("no_shift"));
+    const clock = clockFormatter(this._hass);
+    const date = longDayLabel(preview.date, language);
+    if (!preview.minutes) {
+      box.innerHTML = `<div class="head">${escapeHtml(t("preview_none", { date }))}</div>`;
       return;
     }
-    const sign = preview.shift > 0 ? "+" : "−";
-    const shift = `${sign}${formatDuration(Math.abs(preview.shift) * 60000, t("units"))}`;
-    const unit = this._data.target?.unit || "°C";
+    const shift = formatDuration(Math.abs(preview.minutes) * 60000, t("units"));
+    const head = t(preview.minutes < 0 ? "preview_earlier" : "preview_later", { date, shift });
     const marker = "\u0000";
     const lines = preview.schedules.map((schedule) => {
-      let text;
-      if (!schedule.follow_wake_up) text = escapeHtml(t("not_following"));
-      else if (!schedule.moves.length) text = escapeHtml(t("unchanged"));
-      else {
-        text = schedule.moves
-          .map((move) =>
-            escapeHtml(
-              t("move_item", {
-                temperature: formatTemperature(move.temperature, unit, language, 1),
-                to: marker,
-                from: clock(parseTime(move.from)),
-              }),
-            ).replace(marker, `<b>${escapeHtml(clock(parseTime(move.to)))}</b>`),
-          )
-          .join(", ");
-      }
-      return `<li>${escapeHtml(schedule.name)}: ${text}</li>`;
+      const name = escapeHtml(schedule.name);
+      if (!schedule.follow_morning_shift) return `<li class="off">${name}: ${escapeHtml(t("not_following"))}</li>`;
+      if (!schedule.moves.length) return `<li>${name}: ${escapeHtml(t("unchanged"))}</li>`;
+      const moves = schedule.moves
+        .map((move) =>
+          escapeHtml(
+            t("move_item", {
+              temperature: formatTemperature(move.temperature, schedule.unit || "°C", language, 2),
+              to: marker,
+              from: clock(parseTime(move.from)),
+            }),
+          ).replace(marker, `<b>${escapeHtml(clock(parseTime(move.to)))}</b>`),
+        )
+        .join(", ");
+      return `<li>${name}: ${moves}</li>`;
     });
-    const heading = escapeHtml(t("shift_line", { shift: marker, time: clock(parseTime(preview.typical)) })).replace(
-      marker,
-      `<b>${escapeHtml(shift)}</b>`,
-    );
-    box.innerHTML = `${heading}<ul>${lines.join("")}</ul>`;
+    box.innerHTML = `<div class="head">${escapeHtml(head)}</div><ul>${lines.join("")}</ul>`;
   }
 }
 
-const WAKE_STYLE = `
+const SHIFT_STYLE = `
   dialog {
     border: 0; padding: 0; border-radius: 24px; background: var(--ts-surface); color: var(--ts-text);
-    width: min(460px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .3);
+    width: min(540px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .3);
   }
   dialog::backdrop { background: rgba(0, 0, 0, .32); }
   .dialog { padding: 22px 24px; outline: none; }
-  .chip:focus-visible { outline: 2px solid var(--ts-primary); outline-offset: 2px; }
+  .chip:focus-visible, .icon-button:focus-visible { outline: 2px solid var(--ts-primary); outline-offset: 2px; }
   h2 { margin: 0; font-size: 20px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
-  h2 svg { color: var(--ts-wake); }
+  h2 svg { color: var(--ts-accent); }
   .sub { font-size: 13px; color: var(--ts-text-2); margin: 4px 0 12px; }
   .label { font-size: 13px; color: var(--ts-text-2); margin-top: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -1496,18 +1493,19 @@ const WAKE_STYLE = `
     font: inherit; width: 100%; box-sizing: border-box; border: 0; border-radius: 12px; background: var(--ts-bar);
     color: var(--ts-text); padding: 10px 12px; margin: 8px 0;
   }
-  .time { display: flex; font-size: 40px; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
-  .time:not(:focus-within) { box-shadow: none; }
-  .preview { background: color-mix(in srgb, var(--ts-wake) 10%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; margin-top: 8px; }
+  .stepper { display: flex; align-items: center; gap: 8px; background: var(--ts-bar); border-radius: 12px; padding: 6px 10px; margin: 8px 0; }
+  .stepper .value { flex: 1; text-align: center; font-size: 34px; line-height: 52px; }
+  .preview { background: color-mix(in srgb, var(--ts-accent) 10%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; margin-top: 8px; }
   .preview:empty { display: none; }
+  .preview .head { font-weight: 500; }
   .preview ul { margin: 4px 0 0; padding-left: 18px; }
-  .preview b { color: var(--ts-wake); }
+  .preview b { color: var(--ts-accent); }
+  .preview .off { color: var(--ts-text-2); }
   .error { color: var(--error-color, #db4437); font-size: 13px; margin-top: 8px; }
   [hidden] { display: none !important; }
   footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
   .text, .filled { border: 0; border-radius: 18px; height: 36px; padding: 0 16px; font-weight: 500; cursor: pointer; }
   .text { background: transparent; color: var(--ts-primary); }
-  .text:disabled { opacity: .4; cursor: default; }
   .filled { background: var(--ts-primary); color: var(--text-primary-color, #fff); }
 `;
 
@@ -1516,7 +1514,7 @@ const WAKE_STYLE = `
 if (!customElements.get(TIME_TAG)) customElements.define(TIME_TAG, TimeField);
 if (!customElements.get(CARD_TYPE)) customElements.define(CARD_TYPE, TemperatureSchedulerCard);
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, EditorDialog);
-if (!customElements.get(WAKE_TAG)) customElements.define(WAKE_TAG, WakeUpDialog);
+if (!customElements.get(SHIFT_TAG)) customElements.define(SHIFT_TAG, MorningShiftDialog);
 
 {
   const t = translator(document.documentElement.lang || navigator.language);
@@ -1536,4 +1534,4 @@ if (!customElements.get(WAKE_TAG)) customElements.define(WAKE_TAG, WakeUpDialog)
   }
 }
 
-export { TemperatureSchedulerCard, EditorDialog, WakeUpDialog, TimeField, normalizeTemperature };
+export { TemperatureSchedulerCard, EditorDialog, MorningShiftDialog, TimeField, normalizeTemperature };

@@ -1,4 +1,4 @@
-"""Sensors: scheduled setpoint, next change and today's wake-up."""
+"""Sensors: scheduled setpoint and next change."""
 
 from __future__ import annotations
 
@@ -13,18 +13,11 @@ from homeassistant.components.sensor import (
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import dt as dt_util
 
-from .const import (
-    ATTR_OVERRIDE,
-    ATTR_SHIFT,
-    ATTR_TYPICAL,
-    OBJECT_ID_WAKE_UP_TODAY,
-    SUFFIX_NEXT_CHANGE,
-)
-from .entity import HubEntity, ScheduleEntity
+from .const import SUFFIX_NEXT_CHANGE
+from .entity import ScheduleEntity
 from .model import step_decimals
-from .runtime import HubRuntime, SchedulerConfigEntry, ScheduleRuntime
+from .runtime import SchedulerConfigEntry, ScheduleRuntime
 
 PARALLEL_UPDATES = 0
 
@@ -34,10 +27,8 @@ async def async_setup_entry(
     entry: SchedulerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the sensors of every schedule and the wake-up sensor."""
-    hub = entry.runtime_data
-    async_add_entities([WakeUpTodaySensor(hub)])
-    for runtime in hub.schedules.values():
+    """Add the sensors of every schedule."""
+    for runtime in entry.runtime_data.schedules.values():
         async_add_entities(
             [SetpointSensor(runtime), NextChangeSensor(runtime)],
             config_subentry_id=runtime.subentry_id,
@@ -92,29 +83,4 @@ class NextChangeSensor(ScheduleEntity, SensorEntity):
         """Return the temperature that applies from the next change."""
         return {
             "temperature": self.runtime.next.temperature if self.runtime.next else None
-        }
-
-
-class WakeUpTodaySensor(HubEntity, SensorEntity):
-    """Today's effective wake-up time, for other automations."""
-
-    _attr_device_class = SensorDeviceClass.TIMESTAMP
-
-    def __init__(self, hub: HubRuntime) -> None:
-        """Create the wake-up sensor."""
-        super().__init__(hub, OBJECT_ID_WAKE_UP_TODAY, Platform.SENSOR)
-
-    @property
-    def native_value(self) -> datetime:
-        """Return today's wake-up time."""
-        return self.hub.wake_up_today()
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the typical time and whether today is overridden."""
-        info = self.hub.wake_up_info(dt_util.now().date())
-        return {
-            ATTR_TYPICAL: info["typical"],
-            ATTR_OVERRIDE: info["override"],
-            ATTR_SHIFT: info["shift"],
         }

@@ -22,11 +22,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio
 
 from .const import DOMAIN, SIGNAL_HUB_UPDATED, schedule_signal
-from .model import InvalidProgramError, parse_time
+from .model import InvalidProgramError, valid_shift
 from .runtime import HubRuntime, ScheduleRuntime
 
 ERR_INVALID_PROGRAM = "invalid_program"
-ERR_INVALID_WAKE_UP = "invalid_wake_up"
+ERR_INVALID_MORNING_SHIFT = "invalid_morning_shift"
 
 
 @callback
@@ -34,7 +34,7 @@ def async_setup_websocket_api(hass: HomeAssistant) -> None:
     """Register the WebSocket commands."""
     async_register_command(hass, ws_subscribe)
     async_register_command(hass, ws_update)
-    async_register_command(hass, ws_wake_up_preview)
+    async_register_command(hass, ws_morning_shift_preview)
 
 
 def _hub(hass: HomeAssistant, config_entry_id: str | None) -> HubRuntime | None:
@@ -154,25 +154,26 @@ async def ws_update(
 
 @websocket_command(
     {
-        probatio.Required("type"): f"{DOMAIN}/wake_up/preview",
+        probatio.Required("type"): f"{DOMAIN}/morning_shift/preview",
         probatio.Required("date"): cv.date,
-        probatio.Required("time"): cv.string,
+        probatio.Required("minutes"): int,
     }
 )
 @callback
-def ws_wake_up_preview(
+def ws_morning_shift_preview(
     hass: HomeAssistant,
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Describe how a wake-up time would change every schedule."""
+    """Describe how a morning shift would change every schedule."""
     if (hub := _hub(hass, None)) is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "Not loaded")
         return
-    try:
-        minute = parse_time(msg["time"])
-    except ValueError:
-        connection.send_error(msg["id"], ERR_INVALID_WAKE_UP, "Invalid time")
+    minutes: int = msg["minutes"]
+    if not valid_shift(minutes):
+        connection.send_error(
+            msg["id"], ERR_INVALID_MORNING_SHIFT, "Invalid morning shift"
+        )
         return
     day: date = msg["date"]
-    connection.send_result(msg["id"], hub.preview(day, minute))
+    connection.send_result(msg["id"], hub.preview(day, minutes))

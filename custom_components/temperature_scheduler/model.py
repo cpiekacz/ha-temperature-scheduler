@@ -1,4 +1,4 @@
-"""Pure schedule model: weekly temperature programs, wake-up shifts and timelines.
+"""Pure schedule model: weekly temperature programs, morning shifts and timelines.
 
 This module deliberately has no Home Assistant imports, so the core logic can be
 unit tested in isolation.
@@ -17,6 +17,8 @@ from typing import Any
 MINUTES_PER_DAY = 1440
 MAX_BLOCKS_PER_DAY = 48
 WEEKDAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+SHIFT_STEP = 15
+MAX_SHIFT = 360
 
 _TIME_RE = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
 _EPSILON = 1e-9
@@ -230,39 +232,43 @@ def shift_morning(day: DayProgram, delta: int, morning_end: int) -> DayProgram:
     return merge_equal_neighbours((*out, *fixed))
 
 
+def valid_shift(minutes: int) -> bool:
+    """Return whether a morning shift is on the 15-minute grid within ±6 h."""
+    return -MAX_SHIFT <= minutes <= MAX_SHIFT and minutes % SHIFT_STEP == 0
+
+
+def round_shift(minutes: int) -> int:
+    """Round minutes to the nearest valid morning shift."""
+    rounded = SHIFT_STEP * round(minutes / SHIFT_STEP)
+    return min(max(rounded, -MAX_SHIFT), MAX_SHIFT)
+
+
 @dataclass(frozen=True, slots=True)
-class WakeUpSettings:
-    """Typical wake-up per weekday plus one-time overrides for given dates."""
+class MorningShifts:
+    """One-time morning shifts (in minutes) of given dates."""
 
-    typical: tuple[int, ...]
     morning_end: int
-    overrides: Mapping[date, int] = field(default_factory=dict)
-
-    def wake_up(self, day: date) -> int:
-        """Return the effective wake-up time of a date, in minutes."""
-        return self.overrides.get(day, self.typical[day.weekday()])
+    shifts: Mapping[date, int] = field(default_factory=dict)
 
     def shift(self, day: date) -> int:
         """Return how far the morning of a date moves, in minutes."""
-        if (override := self.overrides.get(day)) is None:
-            return 0
-        return override - self.typical[day.weekday()]
+        return self.shifts.get(day, 0)
 
 
 def effective_day(
-    program: WeekProgram, day: date, wake: WakeUpSettings | None
+    program: WeekProgram, day: date, shifts: MorningShifts | None
 ) -> DayProgram:
-    """Return the blocks that apply on a date, after the wake-up shift."""
+    """Return the blocks that apply on a date, after its morning shift."""
     base = program.days[day.weekday()]
-    if wake is None or not (delta := wake.shift(day)):
+    if shifts is None or not (delta := shifts.shift(day)):
         return base
-    return shift_morning(base, delta, wake.morning_end)
+    return shift_morning(base, delta, shifts.morning_end)
 
 
 def moved_boundaries(
     day: DayProgram, delta: int, morning_end: int
 ) -> list[dict[str, Any]]:
-    """Describe which boundaries a wake-up shift moves (for previews)."""
+    """Describe which boundaries a morning shift moves (for previews)."""
     return [
         {
             "temperature": block.temperature,
@@ -305,7 +311,7 @@ class Transition:
 
 def timeline(
     program: WeekProgram,
-    wake: WakeUpSettings | None,
+    shifts: MorningShifts | None,
     first_day: date,
     days: int,
     tz: tzinfo,
@@ -314,7 +320,7 @@ def timeline(
     out: list[Transition] = []
     for offset in range(days):
         day = first_day + timedelta(days=offset)
-        for block in effective_day(program, day, wake):
+        for block in effective_day(program, day, shifts):
             at = local_datetime(day, block.start, tz)
             if out and at <= out[-1].at:
                 # Several boundaries collapsed onto one instant (DST gap).
@@ -330,13 +336,13 @@ def timeline(
 
 def current_and_next(
     program: WeekProgram,
-    wake: WakeUpSettings | None,
+    shifts: MorningShifts | None,
     now: datetime,
     tz: tzinfo,
 ) -> tuple[Transition, Transition | None]:
     """Return the running temperature (with its start) and the next change."""
     today = now.astimezone(tz).date()
-    changes = timeline(program, wake, today - timedelta(days=7), 16, tz)
+    changes = timeline(program, shifts, today - timedelta(days=7), 16, tz)
     current = changes[0]
     upcoming: Transition | None = None
     for change in changes:

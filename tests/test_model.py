@@ -10,7 +10,7 @@ import pytest
 from custom_components.temperature_scheduler.model import (
     Block,
     InvalidProgramError,
-    WakeUpSettings,
+    MorningShifts,
     WeekProgram,
     current_and_next,
     effective_day,
@@ -22,9 +22,11 @@ from custom_components.temperature_scheduler.model import (
     normalize_temperature,
     parse_program,
     parse_time,
+    round_shift,
     shift_morning,
     step_decimals,
     timeline,
+    valid_shift,
 )
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -47,7 +49,6 @@ CWU = {
     "sat": CWU_WEEKEND,
     "sun": CWU_WEEKEND,
 }
-TYPICAL = (390, 390, 390, 390, 390, 510, 510)
 
 
 def day_of(raw: list[dict[str, object]]) -> tuple[Block, ...]:
@@ -192,7 +193,7 @@ def test_merge_equal_neighbours() -> None:
 
 
 def test_shift_later_reproduces_weekend() -> None:
-    """A weekday with wake-up 08:30 instead of 06:30 behaves like the weekend."""
+    """A weekday morning 2 h later behaves like the weekend."""
     assert shift_morning(day_of(CWU_WEEKDAY), 120, 720) == day_of(CWU_WEEKEND)
 
 
@@ -230,16 +231,31 @@ def test_shift_zero_is_identity() -> None:
     assert shift_morning(day, 0, 720) is day
 
 
-def test_effective_day_and_wake_settings() -> None:
+def test_effective_day_and_morning_shifts() -> None:
     program = parse_program(CWU)
     friday = date(2026, 11, 27)
-    wake = WakeUpSettings(TYPICAL, 720, {friday: 300})
-    assert wake.wake_up(friday) == 300
-    assert wake.shift(friday) == -90
-    assert wake.shift(friday + timedelta(days=1)) == 0
-    assert effective_day(program, friday, wake)[1] == Block(210, 46)
+    shifts = MorningShifts(720, {friday: -90})
+    assert shifts.shift(friday) == -90
+    assert shifts.shift(friday + timedelta(days=1)) == 0
+    assert effective_day(program, friday, shifts)[1] == Block(210, 46)
     assert effective_day(program, friday, None) == program.days[4]
-    assert effective_day(program, friday + timedelta(days=1), wake) == program.days[5]
+    assert effective_day(program, friday + timedelta(days=1), shifts) == program.days[5]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "valid"),
+    [(0, True), (15, True), (-360, True), (360, True), (20, False), (375, False)],
+)
+def test_valid_shift(minutes: int, valid: bool) -> None:
+    assert valid_shift(minutes) is valid
+
+
+@pytest.mark.parametrize(
+    ("minutes", "rounded"),
+    [(-90, -90), (8, 15), (7, 0), (-8, -15), (-390, -360), (500, 360)],
+)
+def test_round_shift(minutes: int, rounded: int) -> None:
+    assert round_shift(minutes) == rounded
 
 
 def test_moved_boundaries() -> None:
@@ -301,11 +317,11 @@ def test_current_and_next() -> None:
     assert upcoming.at == datetime(2026, 11, 26, 18, 30, tzinfo=WARSAW)
 
 
-def test_current_and_next_across_midnight_with_wake_up() -> None:
+def test_current_and_next_across_midnight_with_morning_shift() -> None:
     program = parse_program(CWU)
     now = datetime(2026, 11, 26, 23, 45, tzinfo=WARSAW)
-    wake = WakeUpSettings(TYPICAL, 720, {date(2026, 11, 27): 300})
-    current, upcoming = current_and_next(program, wake, now, WARSAW)
+    shifts = MorningShifts(720, {date(2026, 11, 27): -90})
+    current, upcoming = current_and_next(program, shifts, now, WARSAW)
     assert current.temperature == 38
     assert current.at == datetime(2026, 11, 26, 23, 30, tzinfo=WARSAW)
     assert upcoming is not None

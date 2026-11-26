@@ -2,35 +2,18 @@
   "config": {
     "step": {
       "user": {
-        "title": "Wake-up times",
-        "description": "Schedules are added on the page of this entry. A one-time wake-up time shifts the morning blocks of all schedules by its difference to the typical wake-up time.",
+        "description": "Schedules are added on the page of this integration. Set a morning shift for a chosen day in the card or with the `set_morning_shift` action.",
         "data": {
           "morning_end": "End of the morning"
         },
         "data_description": {
-          "morning_end": "Block boundaries before this time move together with a changed wake-up time."
-        },
-        "sections": {
-          "typical_wake_up": {
-            "name": "Typical wake-up",
-            "description": "When you usually get up on each day of the week.",
-            "data": {
-              "mon": "Monday",
-              "tue": "Tuesday",
-              "wed": "Wednesday",
-              "thu": "Thursday",
-              "fri": "Friday",
-              "sat": "Saturday",
-              "sun": "Sunday"
-            }
-          }
+          "morning_end": "The morning shift only moves block boundaries that start before this time."
         }
       }
     },
     "error": {
-      "invalid_time": "Enter valid times.",
-      "invalid_morning_end": "The end of the morning must be after 00:00.",
-      "wake_up_after_morning_end": "Every typical wake-up time must be before the end of the morning."
+      "invalid_time": "Enter a valid time.",
+      "invalid_morning_end": "The end of the morning must be after 00:00."
     },
     "abort": {
       "single_instance_allowed": "Already configured. Add schedules on the page of the existing entry."
@@ -39,34 +22,18 @@
   "options": {
     "step": {
       "init": {
-        "title": "Wake-up times",
+        "title": "Morning shift",
         "data": {
           "morning_end": "End of the morning"
         },
         "data_description": {
-          "morning_end": "Block boundaries before this time move together with a changed wake-up time."
-        },
-        "sections": {
-          "typical_wake_up": {
-            "name": "Typical wake-up",
-            "description": "When you usually get up on each day of the week.",
-            "data": {
-              "mon": "Monday",
-              "tue": "Tuesday",
-              "wed": "Wednesday",
-              "thu": "Thursday",
-              "fri": "Friday",
-              "sat": "Saturday",
-              "sun": "Sunday"
-            }
-          }
+          "morning_end": "The morning shift only moves block boundaries that start before this time."
         }
       }
     },
     "error": {
-      "invalid_time": "Enter valid times.",
-      "invalid_morning_end": "The end of the morning must be after 00:00.",
-      "wake_up_after_morning_end": "Every typical wake-up time must be before the end of the morning."
+      "invalid_time": "Enter a valid time.",
+      "invalid_morning_end": "The end of the morning must be after 00:00."
     }
   },
   "config_subentries": {
@@ -84,13 +51,13 @@
             "name": "Name",
             "object_id": "Entity name",
             "target_entity_id": "Controlled entity",
-            "follow_wake_up": "Shift the morning with the wake-up time"
+            "follow_morning_shift": "Follow the morning shift"
           },
           "data_description": {
             "name": "Shown in the dashboard, for example Hot water schedule.",
             "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
             "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
-            "follow_wake_up": "A one-time wake-up time moves the morning blocks of this schedule."
+            "follow_morning_shift": "A morning shift set for a day also changes this schedule."
           }
         },
         "reconfigure": {
@@ -99,13 +66,13 @@
             "name": "Name",
             "object_id": "Entity name",
             "target_entity_id": "Controlled entity",
-            "follow_wake_up": "Shift the morning with the wake-up time"
+            "follow_morning_shift": "Follow the morning shift"
           },
           "data_description": {
             "name": "Shown in the dashboard, for example Hot water schedule.",
             "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
             "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
-            "follow_wake_up": "A one-time wake-up time moves the morning blocks of this schedule."
+            "follow_morning_shift": "A morning shift set for a day also changes this schedule."
           }
         }
       },
@@ -127,7 +94,18 @@
   "entity": {
     "switch": {
       "schedule": {
-        "name": "Schedule"
+        "name": "Schedule",
+        "state_attributes": {
+          "target_entity_id": {
+            "name": "Controlled entity"
+          },
+          "morning_shift": {
+            "name": "Morning shift (minutes)"
+          },
+          "last_error": {
+            "name": "Last error"
+          }
+        }
       }
     },
     "sensor": {
@@ -141,44 +119,6 @@
             "name": "Temperature"
           }
         }
-      },
-      "wake_up_today": {
-        "name": "Wake-up today",
-        "state_attributes": {
-          "typical": {
-            "name": "Typical wake-up"
-          },
-          "override": {
-            "name": "Changed"
-          },
-          "shift_minutes": {
-            "name": "Shift"
-          }
-        }
-      }
-    },
-    "time": {
-      "wake_up": {
-        "name": "Next wake-up",
-        "state_attributes": {
-          "date": {
-            "name": "Date"
-          },
-          "typical": {
-            "name": "Typical wake-up"
-          },
-          "override": {
-            "name": "Changed"
-          },
-          "shift_minutes": {
-            "name": "Shift"
-          }
-        }
-      }
-    },
-    "button": {
-      "wake_up_reset": {
-        "name": "Restore typical wake-up"
       }
     }
   },
@@ -197,27 +137,27 @@
       "name": "Get schedule",
       "description": "Returns the weekly program and the state of a schedule."
     },
-    "set_wake_up": {
-      "name": "Set wake-up time",
-      "description": "Shifts the morning blocks of all schedules once, for one day.",
+    "set_morning_shift": {
+      "name": "Set morning shift",
+      "description": "Moves the morning blocks of the schedules that follow the morning shift, once, on one day.",
       "fields": {
-        "time": {
-          "name": "Time",
-          "description": "When you get up."
+        "minutes": {
+          "name": "Shift",
+          "description": "Minutes from -360 to 360 in steps of 15. Negative is earlier, 0 removes the shift."
         },
         "date": {
           "name": "Date",
-          "description": "The day it applies to. Defaults to the next morning."
+          "description": "The day it applies to. Defaults to the nearest morning: today before the end of the morning, otherwise tomorrow."
         }
       }
     },
-    "clear_wake_up": {
-      "name": "Restore typical wake-up time",
-      "description": "Removes a one-time wake-up time.",
+    "clear_morning_shift": {
+      "name": "Clear morning shift",
+      "description": "Removes the morning shift of a day.",
       "fields": {
         "date": {
           "name": "Date",
-          "description": "The day to restore. Defaults to the next changed morning."
+          "description": "The day. Defaults to the nearest morning."
         }
       }
     }
@@ -229,10 +169,10 @@
     "storage_unreadable": {
       "message": "The stored schedules could not be read."
     },
-    "wake_up_after_morning_end": {
-      "message": "The wake-up time must be before the end of the morning ({morning_end})."
+    "morning_shift_invalid_minutes": {
+      "message": "The shift must be a multiple of {step} minutes from -{maximum} to {maximum}."
     },
-    "wake_up_invalid_date": {
+    "morning_shift_invalid_date": {
       "message": "The date must be today or within the next {days} days."
     },
     "program_not_a_mapping": {

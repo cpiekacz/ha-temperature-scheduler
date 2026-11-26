@@ -108,6 +108,11 @@
         eq(model.formatDuration(255 * 60000, units), "4 h 15 min");
         eq(model.formatDuration(60 * 60000, units), "1 h");
         eq(model.formatDuration(3 * 1440 * 60000 + 120 * 60000, units), "3 d 2 h");
+        eq(model.formatShift(-120, units, "Brak"), "−2 h");
+        eq(model.formatShift(90, units), "+1 h 30 min");
+        eq(model.formatShift(45, units), "+45 min");
+        eq(model.formatShift(0, units, "Brak"), "Brak");
+        eq(model.longDayLabel("2026-11-27", "en-GB"), "Friday 27 November");
       });
       await test("translations: Polish has every English key", () => {
         const missing = Object.keys(STRING_TABLES.en).filter((key) => !(key in STRING_TABLES.pl));
@@ -137,10 +142,12 @@
         ok(root.querySelector(".sub").textContent.includes("Teraz 42 °C"), "status");
         ok(root.querySelector(".sub").textContent.includes("46 °C od 18:30"), "next change");
         ok(root.querySelector(".sub").textContent.includes("za 4 h 15 min"), "countdown");
-        eq(root.querySelector(".chip.wake").textContent.trim(), "Pt 05:00");
+        eq(root.querySelector(".chip.shift").textContent.trim(), "Pt −2 h");
+        const marks = [...root.querySelectorAll(".day")].map((element) => element.querySelector(".shift-mark")?.textContent ?? "");
+        eq(marks, ["+2 h", "", "", "", "−2 h", "", ""]);
         eq(root.querySelectorAll(".axis span")[4].textContent, "24:00");
         const legend = [...root.querySelectorAll(".legend .item")].map((element) => element.textContent.trim());
-        eq(legend, ["38 °C", "42 °C", "46 °C", "Teraz (14:15)", "Zmieniona pobudka"]);
+        eq(legend, ["38 °C", "42 °C", "46 °C", "Teraz (14:15)", "Przesunięty poranek"]);
         card.remove();
       });
 
@@ -263,27 +270,67 @@
         card.remove();
       });
 
-      await test("wake-up dialog: preview, presets and save", async () => {
+      await test("morning shift dialog: nearest morning, preview, stepper, presets and save", async () => {
         const { card, hass, root } = await mountCard();
-        root.querySelector(".chip.wake").click();
+        root.querySelector(".chip.shift").click();
         await tick();
         await tick();
-        const wake = root.querySelector("temperature-scheduler-wake-up-dialog");
-        const $ = (selector) => wake.shadowRoot.querySelector(selector);
-        ok($("dialog").open, "wake-up dialog opens");
+        const dialog = root.querySelector("temperature-scheduler-morning-shift-dialog");
+        const $ = (selector) => dialog.shadowRoot.querySelector(selector);
+        ok($("dialog").open, "dialog opens");
         ok(!root.querySelector("temperature-scheduler-editor-dialog")?.shadowRoot?.querySelector("dialog")?.open, "editor stays closed");
-        eq($(".time").value, "05:00");
+        eq($(".dates .chip.on").textContent, "Jutro · pt 27");
+        eq($(".value").textContent, "−2 h");
+        ok(!$('[data-action="remove"]').hidden, "a saved shift can be removed");
+        eq(hass.calls.ws.at(-1), { type: "temperature_scheduler/morning_shift/preview", date: "2026-11-27", minutes: -120 });
         const preview = $(".preview").textContent;
-        ok(preview.includes("−1 h 30 min"), `shift in preview: ${preview}`);
-        ok(preview.includes("CWU: 46 °C od 03:30 (zamiast 05:00)"), `moves in preview: ${preview}`);
-        const presets = [...wake.shadowRoot.querySelectorAll(".presets .chip")].map((element) => element.textContent);
-        eq(presets, ["Zwykła · 06:30", "Jak w weekend · 08:30", "−30 min", "+30 min"]);
-        wake.shadowRoot.querySelectorAll(".presets .chip")[3].click();
+        ok(preview.includes("27 listopada: poranek o 2 h wcześniej"), `head: ${preview}`);
+        ok(preview.includes("CWU: 46 °C od 03:00 (zamiast 05:00), 42 °C od 06:30 (zamiast 08:30)"), `moves: ${preview}`);
+        ok(preview.includes("Podłogówka: 21,5 °C od 04:00 (zamiast 06:00)"), `decimals: ${preview}`);
+        ok(preview.includes("Rekuperacja: nie uwzględnia przesunięcia"), `not following: ${preview}`);
+        const presets = [...dialog.shadowRoot.querySelectorAll(".presets .chip")].map((element) => element.textContent);
+        eq(presets, ["−2 h", "−1 h", "Brak", "+1 h", "+2 h"]);
+        eq($(".presets .chip.on").textContent, "−2 h");
+        $('[data-step="1"]').click();
         await tick();
-        eq($(".time").value, "05:30");
+        eq($(".value").textContent, "−1 h 45 min");
+        eq(hass.calls.ws.at(-1).minutes, -105);
+        dialog.shadowRoot.querySelectorAll(".presets .chip")[3].click();
+        await tick();
+        eq($(".value").textContent, "+1 h");
+        eq($(".presets .chip.on").textContent, "+1 h");
         $('[data-action="save"]').click();
         await tick();
-        eq(hass.calls.services.at(-1), { domain: "temperature_scheduler", service: "set_wake_up", serviceData: { date: "2026-11-27", time: "05:30" }, target: undefined });
+        eq(hass.calls.services.at(-1), { domain: "temperature_scheduler", service: "set_morning_shift", serviceData: { date: "2026-11-27", minutes: 60 }, target: undefined });
+        ok(!$("dialog").open, "closes after saving");
+        card.remove();
+      });
+
+      await test("morning shift dialog: today, other day, limits and remove", async () => {
+        const { card, hass, root } = await mountCard();
+        root.querySelector(".chip.shift").click();
+        await tick();
+        const dialog = root.querySelector("temperature-scheduler-morning-shift-dialog");
+        const $ = (selector) => dialog.shadowRoot.querySelector(selector);
+        $('[data-date="2026-11-26"]').click();
+        await tick();
+        eq($(".value").textContent, "Brak");
+        ok($('[data-action="remove"]').hidden, "nothing to remove today");
+        await tick();
+        ok($(".preview").textContent.includes("bez przesunięcia poranka"), "no shift preview");
+        $('[data-date="other"]').click();
+        ok(!$(".other").hidden, "date picker shown");
+        eq([$(".other").min, $(".other").max], ["2026-11-26", "2026-12-10"]);
+        $(".other").value = "2026-11-30";
+        $(".other").dispatchEvent(new Event("change"));
+        await tick();
+        eq($(".value").textContent, "+2 h");
+        for (let index = 0; index < 20; index += 1) $('[data-step="1"]').click();
+        eq($(".value").textContent, "+6 h");
+        ok($('[data-step="1"]').disabled, "upper limit");
+        $('[data-action="remove"]').click();
+        await tick();
+        eq(hass.calls.services.at(-1), { domain: "temperature_scheduler", service: "clear_morning_shift", serviceData: { date: "2026-11-30" }, target: undefined });
         card.remove();
       });
 
@@ -321,18 +368,6 @@
         field.disabled = true;
         ok(hours.disabled && minutes.disabled && field.hasAttribute("disabled"), "disabled");
         field.remove();
-      });
-
-      await test("wake-up dialog: restore typical", async () => {
-        const { card, hass, root } = await mountCard();
-        root.querySelector(".chip.wake").click();
-        await tick();
-        const wake = root.querySelector("temperature-scheduler-wake-up-dialog");
-        wake.shadowRoot.querySelector('[data-action="restore"]').click();
-        await tick();
-        eq(hass.calls.services.at(-1).service, "clear_wake_up");
-        eq(hass.calls.services.at(-1).serviceData, { date: "2026-11-27" });
-        card.remove();
       });
 
       await test("visual editor: Tile-like sections, labels and helpers", () => {

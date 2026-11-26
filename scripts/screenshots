@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render the card, the editor and the wake-up dialog with fake data (4:3 PNGs).
+# Render the card, the editor and the morning shift dialog with fake data (4:3 PNGs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,4 +29,4 @@ shot card-narrow "view=card&theme=light&width=380" 600,450
 LANG_TAG=en-US shot card-english "view=card&theme=light&lang=en" 760,570
 shot editor-light "view=editor&theme=light" 1000,750
 shot editor-dark "view=editor&theme=dark" 1000,750
-shot wake-light "view=wake&theme=light" 800,600
+shot shift-light "view=shift&theme=light" 800,600

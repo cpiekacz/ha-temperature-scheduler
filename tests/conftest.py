@@ -16,12 +16,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.temperature_scheduler.const import (
-    CONF_FOLLOW_WAKE_UP,
+    CONF_FOLLOW_MORNING_SHIFT,
     CONF_MORNING_END,
     CONF_OBJECT_ID,
     CONF_TARGET,
-    CONF_TYPICAL_WAKE_UP,
-    DEFAULT_TYPICAL_WAKE_UP,
     DOMAIN,
     SUBENTRY_SCHEDULE,
 )
@@ -70,10 +68,7 @@ FLOOR_PROGRAM: dict[str, list[dict[str, Any]]] = {
     for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 }
 
-HUB_OPTIONS = {
-    CONF_TYPICAL_WAKE_UP: dict(DEFAULT_TYPICAL_WAKE_UP),
-    CONF_MORNING_END: "12:00",
-}
+HUB_OPTIONS = {CONF_MORNING_END: "12:00"}
 
 
 def schedule_subentry(
@@ -85,7 +80,7 @@ def schedule_subentry(
             CONF_NAME: name,
             CONF_OBJECT_ID: object_id,
             CONF_TARGET: target,
-            CONF_FOLLOW_WAKE_UP: follow,
+            CONF_FOLLOW_MORNING_SHIFT: follow,
         },
         subentry_id=subentry_id,
         subentry_type=SUBENTRY_SCHEDULE,
@@ -95,14 +90,14 @@ def schedule_subentry(
 
 
 def stored(
-    schedules: dict[str, dict[str, Any]], overrides: dict[str, str] | None = None
+    schedules: dict[str, dict[str, Any]], shifts: dict[str, int] | None = None
 ) -> dict[str, Any]:
     """Return the content of the storage file."""
     return {
         "version": 1,
-        "minor_version": 1,
+        "minor_version": 2,
         "key": DOMAIN,
-        "data": {"schedules": schedules, "wake_up_overrides": overrides or {}},
+        "data": {"schedules": schedules, "morning_shifts": shifts or {}},
     }
 
 
@@ -169,6 +164,7 @@ def config_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Harmonogramy temperatur",
+        minor_version=2,
         options=HUB_OPTIONS,
         subentries_data=[
             schedule_subentry("cwu", "Harmonogram CWU", "harmonogram_cwu", CWU),

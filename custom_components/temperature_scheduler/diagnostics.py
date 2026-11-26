@@ -29,6 +29,6 @@ async def async_get_config_entry_diagnostics(
         }
     return {
         "options": dict(entry.options),
-        "wake_up": hub.snapshot(),
+        "morning_shift": hub.snapshot(),
         "schedules": schedules,
     }

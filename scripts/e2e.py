@@ -3,7 +3,7 @@
 Starts Home Assistant (the version installed in .venv-e2e) with a throwaway
 configuration, onboards it, configures the integration through the config and
 subentry flows, checks that schedules really change their targets at a block
-boundary, exercises the wake-up actions and the WebSocket API, and takes
+boundary, exercises the morning shift actions and the WebSocket API, and takes
 screenshots of the card in the real Home Assistant frontend.
 
 Usage: .venv-e2e/bin/python scripts/e2e.py [--ui-only] [output directory]
@@ -507,11 +507,11 @@ async def screenshots(api: Api) -> list[str]:
                 await close_dialog(cdp, "temperature-scheduler-editor-dialog")
                 await cdp.evaluate(
                     DEEP_FIND
-                    + "deepFind(document, 'temperature-scheduler-card')._openWakeUp(); true"
+                    + "deepFind(document, 'temperature-scheduler-card')._openShift(); true"
                 )
                 await asyncio.sleep(2)
-                await cdp.screenshot(OUT / "e2e-wake-up.png")
-                await close_dialog(cdp, "temperature-scheduler-wake-up-dialog")
+                await cdp.screenshot(OUT / "e2e-morning-shift.png")
+                await close_dialog(cdp, "temperature-scheduler-morning-shift-dialog")
                 # The same dashboard with the dark default theme.
                 await cdp.evaluate(
                     "localStorage.setItem('selectedTheme', JSON.stringify({theme: 'default', dark: true})); true"
@@ -538,25 +538,21 @@ async def wait_for_entity(api: Api, entity_id: str) -> None:
 
 
 async def backend_checks(api: Api, session: aiohttp.ClientSession) -> None:
-    """Config flows, entities, block boundaries, switch, wake-up and the API."""
+    """Config flows, entities, block boundaries, switch, morning shift and the API."""
     version = (await api.get("/api/config"))["version"]
     check(version.startswith("2026.11"), f"Home Assistant {version} is running")
 
     # Hub entry through the config flow.
     flow = await api.post("/api/config/config_entries/flow", {"handler": DOMAIN})
     check(
-        flow["type"] == "form" and flow["step_id"] == "user",
-        "config flow shows the wake-up form",
+        flow["type"] == "form"
+        and flow["step_id"] == "user"
+        and [field["name"] for field in flow["data_schema"]] == ["morning_end"],
+        "config flow asks only for the end of the morning",
     )
     result = await api.post(
         f"/api/config/config_entries/flow/{flow['flow_id']}",
-        {
-            "typical_wake_up": dict.fromkeys(
-                ("mon", "tue", "wed", "thu", "fri"), "06:30:00"
-            )
-            | {"sat": "08:30:00", "sun": "08:30:00"},
-            "morning_end": "12:00:00",
-        },
+        {"morning_end": "12:00:00"},
     )
     check(
         result["type"] == "create_entry",
@@ -576,7 +572,7 @@ async def backend_checks(api: Api, session: aiohttp.ClientSession) -> None:
                 "name": name,
                 "object_id": object_id,
                 "target_entity_id": target,
-                "follow_wake_up": object_id != "harmonogram_rekuperacji",
+                "follow_morning_shift": object_id != "harmonogram_rekuperacji",
             },
         )
         check(
@@ -590,15 +586,19 @@ async def backend_checks(api: Api, session: aiohttp.ClientSession) -> None:
         "sensor.harmonogram_cwu_next_change",
         "switch.harmonogram_podlogowki",
         "switch.harmonogram_rekuperacji",
-        "time.wake_up",
-        "sensor.wake_up_today",
-        "button.wake_up_reset",
     ):
         state = await api.state(entity_id)
         check(
             state["state"] not in ("unavailable",),
             f"{entity_id} = {state['state']}",
         )
+    states = await api.get("/api/states")
+    ours = sorted(
+        state["entity_id"]
+        for state in states
+        if state["entity_id"].split(".")[1].startswith(("harmonogram", "wake_up"))
+    )
+    check(len(ours) == 9, f"three entities per schedule and no others: {ours}")
 
     # Programs with a boundary shortly from now.
     now = datetime.now(TZ)
@@ -692,25 +692,30 @@ async def backend_checks(api: Api, session: aiohttp.ClientSession) -> None:
         "switching on restores the current block",
     )
 
-    # One-time wake-up.
+    # One-time morning shift.
     tomorrow = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
     await api.post(
-        f"/api/services/{DOMAIN}/set_wake_up",
-        {"time": "05:00", "date": tomorrow},
+        f"/api/services/{DOMAIN}/set_morning_shift",
+        {"minutes": -120, "date": tomorrow},
     )
     await asyncio.sleep(1)
-    wake_up = await api.state("time.wake_up")
+    response = await api.post(
+        f"/api/services/{DOMAIN}/get_schedule?return_response",
+        {"entity_id": "switch.harmonogram_cwu"},
+    )
+    shifts = response["service_response"]["switch.harmonogram_cwu"]["morning_shifts"]
+    check(shifts == {tomorrow: -120}, f"morning shift -2 h for {tomorrow}: {shifts}")
+    state = await api.state("switch.harmonogram_cwu")
     check(
-        wake_up["attributes"]["override"] is True
-        and wake_up["attributes"]["date"] == tomorrow,
-        f"wake-up override for {tomorrow}",
+        state["attributes"]["morning_shift"] == 0,
+        "switch attribute morning_shift is 0 today",
     )
     preview = await api.command(
-        {"type": f"{DOMAIN}/wake_up/preview", "date": tomorrow, "time": "05:00"}
+        {"type": f"{DOMAIN}/morning_shift/preview", "date": tomorrow, "minutes": -120}
     )
     check(
         preview["success"] and len(preview["result"]["schedules"]) == 3,
-        "wake-up preview lists the schedules",
+        "morning shift preview lists the schedules",
     )
 
     # The card is served and registered as an extra module.
@@ -750,10 +755,12 @@ async def ui_checks(api: Api) -> None:
             f"/api/services/{DOMAIN}/set_schedule",
             {"entity_id": entity_id, "program": program},
         )
-    tomorrow = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
-    await api.post(
-        f"/api/services/{DOMAIN}/set_wake_up", {"time": "05:00", "date": tomorrow}
-    )
+    today = datetime.now(TZ).date()
+    for days, minutes in ((1, -120), (4, 120)):
+        await api.post(
+            f"/api/services/{DOMAIN}/set_morning_shift",
+            {"minutes": minutes, "date": (today + timedelta(days=days)).isoformat()},
+        )
     saved = await api.command(
         {
             "type": "lovelace/config/save",

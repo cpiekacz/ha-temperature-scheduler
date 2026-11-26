@@ -14,11 +14,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.temperature_scheduler.config_flow import _hub_options
 from custom_components.temperature_scheduler.const import (
-    CONF_FOLLOW_WAKE_UP,
+    CONF_FOLLOW_MORNING_SHIFT,
     CONF_MORNING_END,
     CONF_OBJECT_ID,
     CONF_TARGET,
-    CONF_TYPICAL_WAKE_UP,
     DOMAIN,
     SUBENTRY_SCHEDULE,
 )
@@ -26,18 +25,7 @@ from custom_components.temperature_scheduler.targets import target_error
 
 from .conftest import CWU, CWU_SWITCH, FLOOR, HUB_OPTIONS, SetupIntegration
 
-HUB_INPUT = {
-    CONF_TYPICAL_WAKE_UP: {
-        "mon": "06:30:00",
-        "tue": "06:30:00",
-        "wed": "06:30:00",
-        "thu": "06:30:00",
-        "fri": "06:15:00",
-        "sat": "08:30:00",
-        "sun": "09:00:00",
-    },
-    CONF_MORNING_END: "12:00:00",
-}
+HUB_INPUT = {CONF_MORNING_END: "11:30:00"}
 
 
 async def test_hub_flow_creates_entry(hass: HomeAssistant) -> None:
@@ -46,6 +34,7 @@ async def test_hub_flow_creates_entry(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
+    assert list(result["data_schema"].schema) == [CONF_MORNING_END]
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], HUB_INPUT
@@ -53,18 +42,8 @@ async def test_hub_flow_creates_entry(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Temperature Scheduler"
     assert result["data"] == {}
-    assert result["options"] == {
-        CONF_TYPICAL_WAKE_UP: {
-            "mon": "06:30",
-            "tue": "06:30",
-            "wed": "06:30",
-            "thu": "06:30",
-            "fri": "06:15",
-            "sat": "08:30",
-            "sun": "09:00",
-        },
-        CONF_MORNING_END: "12:00",
-    }
+    assert result["options"] == {CONF_MORNING_END: "11:30"}
+    assert result["result"].minor_version == 2
 
 
 async def test_hub_flow_polish_title(hass: HomeAssistant) -> None:
@@ -78,43 +57,26 @@ async def test_hub_flow_polish_title(hass: HomeAssistant) -> None:
     assert result["title"] == "Harmonogramy temperatur"
 
 
-@pytest.mark.parametrize(
-    ("user_input", "errors"),
-    [
-        pytest.param(
-            {**HUB_INPUT, CONF_MORNING_END: "06:00:00"},
-            {"base": "wake_up_after_morning_end"},
-            id="wake-up-after-morning-end",
-        ),
-        pytest.param(
-            {**HUB_INPUT, CONF_MORNING_END: "00:00:00"},
-            {CONF_MORNING_END: "invalid_morning_end"},
-            id="morning-end-midnight",
-        ),
-    ],
-)
-async def test_hub_flow_errors_and_recovery(
-    hass: HomeAssistant, user_input: dict[str, Any], errors: dict[str, str]
-) -> None:
+async def test_hub_flow_errors_and_recovery(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input
+        result["flow_id"], {CONF_MORNING_END: "00:00:00"}
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == errors
+    assert result["errors"] == {CONF_MORNING_END: "invalid_morning_end"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], HUB_INPUT
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
-def test_hub_options_invalid_time() -> None:
-    assert _hub_options({**HUB_INPUT, CONF_MORNING_END: "noon"}) == (
-        {},
-        {"base": "invalid_time"},
-    )
+@pytest.mark.parametrize(
+    "user_input", [pytest.param({CONF_MORNING_END: "noon"}, id="bad"), {}]
+)
+def test_hub_options_invalid_time(user_input: dict[str, Any]) -> None:
+    assert _hub_options(user_input) == ({}, {CONF_MORNING_END: "invalid_time"})
 
 
 @pytest.mark.usefixtures("targets")
@@ -143,19 +105,21 @@ async def test_options_flow(
     await setup_integration()
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert result["type"] is FlowResultType.FORM
+    assert list(result["data_schema"].schema) == [CONF_MORNING_END]
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {**HUB_INPUT, CONF_MORNING_END: "05:00:00"}
+        result["flow_id"], {CONF_MORNING_END: "00:00:00"}
     )
-    assert result["errors"] == {"base": "wake_up_after_morning_end"}
+    assert result["errors"] == {CONF_MORNING_END: "invalid_morning_end"}
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], HUB_INPUT
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert config_entry.options[CONF_TYPICAL_WAKE_UP]["sun"] == "09:00"
+    assert dict(config_entry.options) == {CONF_MORNING_END: "11:30"}
     assert config_entry.state is ConfigEntryState.LOADED
+    assert config_entry.runtime_data.morning_end == 690
 
 
 async def _start_subentry(
@@ -172,7 +136,7 @@ async def _start_subentry(
 async def test_add_schedule(
     hass: HomeAssistant, entity_registry: er.EntityRegistry
 ) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, options=HUB_OPTIONS)
+    entry = MockConfigEntry(domain=DOMAIN, minor_version=2, options=HUB_OPTIONS)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -180,7 +144,11 @@ async def test_add_schedule(
     result = await _start_subentry(hass, entry)
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {CONF_NAME: " Harmonogram CWU ", CONF_TARGET: CWU, CONF_FOLLOW_WAKE_UP: True},
+        {
+            CONF_NAME: " Harmonogram CWU ",
+            CONF_TARGET: CWU,
+            CONF_FOLLOW_MORNING_SHIFT: True,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Harmonogram CWU"
@@ -192,7 +160,7 @@ async def test_add_schedule(
         CONF_NAME: "Harmonogram CWU",
         CONF_OBJECT_ID: "harmonogram_cwu",
         CONF_TARGET: CWU,
-        CONF_FOLLOW_WAKE_UP: True,
+        CONF_FOLLOW_MORNING_SHIFT: True,
     }
     assert hass.states.get(CWU_SWITCH) is not None
     assert hass.states.get("sensor.harmonogram_cwu_next_change") is not None
@@ -291,7 +259,7 @@ async def test_reconfigure_schedule_renames_entities(
             CONF_NAME: "Ciepła woda",
             CONF_OBJECT_ID: "ciepla_woda",
             CONF_TARGET: CWU,
-            CONF_FOLLOW_WAKE_UP: False,
+            CONF_FOLLOW_MORNING_SHIFT: False,
         },
     )
     assert result["type"] is FlowResultType.ABORT
@@ -299,7 +267,7 @@ async def test_reconfigure_schedule_renames_entities(
     await hass.async_block_till_done()
 
     assert config_entry.subentries["cwu"].title == "Ciepła woda"
-    assert config_entry.subentries["cwu"].data[CONF_FOLLOW_WAKE_UP] is False
+    assert config_entry.subentries["cwu"].data[CONF_FOLLOW_MORNING_SHIFT] is False
     assert entity_registry.async_get("switch.ciepla_woda") is not None
     assert entity_registry.async_get("sensor.ciepla_woda_next_change") is not None
     assert entity_registry.async_get(CWU_SWITCH) is None

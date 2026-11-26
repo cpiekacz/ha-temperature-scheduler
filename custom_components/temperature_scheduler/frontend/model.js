@@ -248,6 +248,20 @@ export function formatDuration(milliseconds, units) {
 }
 
 /** Add days to an ISO date. */
+/** Signed length of a morning shift: "−2 h", "+1 h 30 min", "+45 min"; 0 gives `none`. */
+export function formatShift(minutes, units, none = "0") {
+  if (!minutes) return none;
+  return `${minutes < 0 ? "−" : "+"}${formatDuration(Math.abs(minutes) * 60000, units)}`;
+}
+
+/** "Friday, 27 November" style label of an ISO date, capitalized. */
+export function longDayLabel(isoDate, language) {
+  const text = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+    new Date(`${isoDate}T12:00:00Z`),
+  );
+  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
+}
+
 export function addDays(isoDate, days) {
   const date = new Date(`${isoDate}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);

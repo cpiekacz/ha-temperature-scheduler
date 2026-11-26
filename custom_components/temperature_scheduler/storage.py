@@ -1,4 +1,4 @@
-"""Persistent storage of the weekly programs and wake-up overrides."""
+"""Persistent storage of the weekly programs and morning shifts."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ from .const import DOMAIN, SAVE_DELAY
 
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
-STORAGE_MINOR_VERSION = 1
+# 1.2: one-time morning shifts (minutes) replace the wake-up overrides of 1.1.
+STORAGE_MINOR_VERSION = 2
 
 
 @dataclass(slots=True)
@@ -53,7 +54,9 @@ class SchedulerStore:
             hass, STORAGE_VERSION, STORAGE_KEY, minor_version=STORAGE_MINOR_VERSION
         )
         self.schedules: dict[str, ScheduleData] = {}
-        self.wake_up_overrides: dict[str, str] = {}
+        self.morning_shifts: dict[str, int] = {}
+        # Wake-up times of version 0.1 by date, only read to migrate them.
+        self.legacy_wake_up_overrides: dict[str, str] = {}
 
     async def async_load(self) -> None:
         """Load the stored data. Raises ValueError when it is not readable."""
@@ -63,15 +66,21 @@ class SchedulerStore:
         if not isinstance(raw, dict):
             raise ValueError("Unexpected storage format")
         schedules = raw.get("schedules") or {}
+        shifts = raw.get("morning_shifts") or {}
         overrides = raw.get("wake_up_overrides") or {}
-        if not isinstance(schedules, dict) or not isinstance(overrides, dict):
+        if not all(isinstance(item, dict) for item in (schedules, shifts, overrides)):
             raise ValueError("Unexpected storage format")
         self.schedules = {
             str(key): ScheduleData.from_dict(value)
             for key, value in schedules.items()
             if isinstance(value, dict)
         }
-        self.wake_up_overrides = {
+        self.morning_shifts = {
+            str(key): value
+            for key, value in shifts.items()
+            if isinstance(value, int) and not isinstance(value, bool)
+        }
+        self.legacy_wake_up_overrides = {
             str(key): str(value) for key, value in overrides.items()
         }
 
@@ -91,7 +100,7 @@ class SchedulerStore:
             "schedules": {
                 key: value.as_dict() for key, value in self.schedules.items()
             },
-            "wake_up_overrides": dict(self.wake_up_overrides),
+            "morning_shifts": dict(sorted(self.morning_shifts.items())),
         }
 
     async def async_save(self) -> None:

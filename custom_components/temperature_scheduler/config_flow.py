@@ -16,25 +16,22 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.util import slugify
 import probatio
 
 from .const import (
-    CONF_FOLLOW_WAKE_UP,
+    CONF_FOLLOW_MORNING_SHIFT,
     CONF_MORNING_END,
     CONF_OBJECT_ID,
     CONF_TARGET,
-    CONF_TYPICAL_WAKE_UP,
     DEFAULT_MORNING_END,
-    DEFAULT_TYPICAL_WAKE_UP,
     DOMAIN,
     SUBENTRY_SCHEDULE,
     SUFFIX_NEXT_CHANGE,
     SUPPORTED_DOMAINS,
 )
-from .model import WEEKDAYS, format_time, parse_time
+from .model import format_time, parse_time
 from .targets import target_error
 
 OBJECT_ID_RE = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
@@ -45,15 +42,7 @@ SCHEDULE_ENTITY_IDS = (
 )
 
 HUB_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_TYPICAL_WAKE_UP): section(
-            probatio.Schema(
-                {probatio.Required(day): selector.TimeSelector() for day in WEEKDAYS}
-            ),
-            {"collapsed": False},
-        ),
-        probatio.Required(CONF_MORNING_END): selector.TimeSelector(),
-    }
+    {probatio.Required(CONF_MORNING_END): selector.TimeSelector()}
 )
 
 SCHEDULE_SCHEMA = probatio.Schema(
@@ -64,42 +53,27 @@ SCHEDULE_SCHEMA = probatio.Schema(
             selector.EntitySelectorConfig(domain=list(SUPPORTED_DOMAINS))
         ),
         probatio.Required(
-            CONF_FOLLOW_WAKE_UP, default=True
+            CONF_FOLLOW_MORNING_SHIFT, default=True
         ): selector.BooleanSelector(),
     }
 )
 
 
 def _hub_suggestions(options: dict[str, Any]) -> dict[str, Any]:
-    typical = options.get(CONF_TYPICAL_WAKE_UP) or DEFAULT_TYPICAL_WAKE_UP
     return {
-        CONF_TYPICAL_WAKE_UP: {
-            day: f"{typical.get(day, DEFAULT_TYPICAL_WAKE_UP[day])}:00"
-            for day in WEEKDAYS
-        },
-        CONF_MORNING_END: f"{options.get(CONF_MORNING_END, DEFAULT_MORNING_END)}:00",
+        CONF_MORNING_END: f"{options.get(CONF_MORNING_END, DEFAULT_MORNING_END)}:00"
     }
 
 
 def _hub_options(user_input: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
-    """Validate the wake-up settings and return them as stored options."""
+    """Validate the end of the morning and return it as stored options."""
     try:
         morning_end = parse_time(user_input[CONF_MORNING_END])
-        typical = {
-            day: parse_time(user_input[CONF_TYPICAL_WAKE_UP][day]) for day in WEEKDAYS
-        }
     except (KeyError, ValueError):
-        return {}, {"base": "invalid_time"}
+        return {}, {CONF_MORNING_END: "invalid_time"}
     if morning_end == 0:
         return {}, {CONF_MORNING_END: "invalid_morning_end"}
-    if any(minute >= morning_end for minute in typical.values()):
-        return {}, {"base": "wake_up_after_morning_end"}
-    return {
-        CONF_TYPICAL_WAKE_UP: {
-            day: format_time(minute) for day, minute in typical.items()
-        },
-        CONF_MORNING_END: format_time(morning_end),
-    }, {}
+    return {CONF_MORNING_END: format_time(morning_end)}, {}
 
 
 def _entity_ids_in_use(
@@ -146,7 +120,9 @@ def _schedule_data(
         CONF_NAME: name,
         CONF_OBJECT_ID: object_id,
         CONF_TARGET: target,
-        CONF_FOLLOW_WAKE_UP: bool(user_input.get(CONF_FOLLOW_WAKE_UP, True)),
+        CONF_FOLLOW_MORNING_SHIFT: bool(
+            user_input.get(CONF_FOLLOW_MORNING_SHIFT, True)
+        ),
     }
     return data, errors
 
@@ -171,12 +147,13 @@ class TemperatureSchedulerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create the single config entry that holds the schedules."""
 
     VERSION = 1
-    MINOR_VERSION = 1
+    # 1.2: only the end of the morning; schedules follow the morning shift.
+    MINOR_VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the typical wake-up times."""
+        """Ask for the end of the morning."""
         errors: dict[str, str] = {}
         if user_input is not None:
             options, errors = _hub_options(user_input)
@@ -211,12 +188,12 @@ class TemperatureSchedulerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class TemperatureSchedulerOptionsFlow(OptionsFlow):
-    """Change the typical wake-up times (the entry reloads on update)."""
+    """Change the end of the morning (the entry reloads on update)."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the wake-up settings."""
+        """Show the end of the morning."""
         errors: dict[str, str] = {}
         if user_input is not None:
             options, errors = _hub_options(user_input)

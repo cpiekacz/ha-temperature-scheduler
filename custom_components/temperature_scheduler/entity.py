@@ -7,8 +7,8 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
-from .const import DOMAIN, SIGNAL_HUB_UPDATED
-from .runtime import HubRuntime, ScheduleRuntime
+from .const import DOMAIN
+from .runtime import ScheduleRuntime
 
 
 class TemperatureSchedulerEntity(Entity):
@@ -55,15 +55,3 @@ class ScheduleEntity(TemperatureSchedulerEntity):
         # Requested entity ID from the configured name; only used when the entity
         # is registered for the first time, later renames in the UI are kept.
         self.entity_id = f"{platform_domain}.{runtime.object_id}{object_id_suffix}"
-
-
-class HubEntity(TemperatureSchedulerEntity):
-    """An entity of the integration as a whole (the wake-up controls)."""
-
-    def __init__(self, hub: HubRuntime, key: str, platform_domain: str) -> None:
-        """Set up the unique ID, translation key and requested entity ID."""
-        super().__init__(SIGNAL_HUB_UPDATED)
-        self.hub = hub
-        self._attr_unique_id = f"{hub.entry.entry_id}_{key}"
-        self._attr_translation_key = key
-        self.entity_id = f"{platform_domain}.{key}"
