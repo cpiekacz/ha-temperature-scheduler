@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "temperature_scheduler"
-VERSION: Final = "0.1.1"
+VERSION: Final = "0.1.2"
 
 SUBENTRY_SCHEDULE: Final = "schedule"
 

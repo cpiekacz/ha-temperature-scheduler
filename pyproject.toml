@@ -1,6 +1,6 @@
 [project]
 name = "ha-temperature-scheduler"
-version = "0.1.1"
+version = "0.1.2"
 description = "Home Assistant custom integration: weekly temperature schedules with a Lovelace card and a one-time wake-up shift."
 requires-python = ">=3.14.2"
 license = "MIT"

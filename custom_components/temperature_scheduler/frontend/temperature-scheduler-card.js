@@ -433,7 +433,9 @@ class TemperatureSchedulerCard extends HTMLElement {
           <div class="icon"${iconColor ? ` style="--ts-icon-color:${iconColor}"` : ""}></div>
           <div class="titles">
             <div class="title">${escapeHtml(name)}</div>
-            <div class="sub">${escapeHtml(this._status(t, fmt, clock, timeZone, language, now))}</div>
+            <div class="sub">${this._status(t, fmt, clock, timeZone, language, now)
+              .map((part) => `<span class="part">${escapeHtml(part)}</span>`)
+              .join(" · ")}</div>
           </div>
           <div class="chips">${wakeChip}${tempChip}</div>
         </div>
@@ -480,7 +482,7 @@ class TemperatureSchedulerCard extends HTMLElement {
       }
     }
     if (data.last_error) parts.push(`⚠ ${t("write_failed")}`);
-    return parts.join(" · ");
+    return parts;
   }
 
   /**
@@ -547,6 +549,8 @@ const CARD_STYLE = `
   .titles { flex: 1; min-width: 0; }
   .title { font-size: 16px; font-weight: 500; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-size: 14px; color: var(--ts-text-2); line-height: 20px; }
+  /* Each part of the status wraps as a whole ("za 4 h 15 min" never splits). */
+  .sub .part { white-space: nowrap; }
   .chip {
     display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; flex: none;
     border-radius: 14px; font-size: 13px; font-weight: 500; border: 1px solid transparent; white-space: nowrap;
@@ -563,7 +567,7 @@ const CARD_STYLE = `
   .label { padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
   .label.today { color: var(--ts-primary); font-weight: 500; background: var(--ts-selected); }
   .wake-mark { color: var(--ts-wake); display: inline-flex; }
-  .bar { position: relative; height: 26px; border-radius: 6px; background: var(--ts-bar); }
+  .bar { position: relative; height: 26px; border-radius: 6px; }
   .now { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--ts-now); }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 13px; color: var(--ts-text-2); align-items: center; }
   .legend .item { display: inline-flex; align-items: center; gap: 6px; }
@@ -571,7 +575,9 @@ const CARD_STYLE = `
   .legend .now-swatch { width: 2px; height: 14px; background: var(--ts-now); display: inline-block; }
   .legend .wake { color: var(--ts-wake); }
   .chips { display: flex; gap: 8px; align-items: center; flex: none; }
-  @container (max-width: 480px) {
+  /* The chips stay on the right; the status line wraps instead. Only very narrow cards
+     (for example a single grid column on a phone) move them under the title. */
+  @container (max-width: 340px) {
     .head { flex-wrap: wrap; }
     .titles { flex: 1 1 calc(100% - 52px); }
     .chips { width: 100%; padding-left: 52px; }
