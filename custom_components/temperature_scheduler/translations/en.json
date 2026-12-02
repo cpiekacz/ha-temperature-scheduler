@@ -55,7 +55,7 @@
           },
           "data_description": {
             "name": "Shown in the dashboard, for example Hot water schedule.",
-            "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
+            "object_id": "Used in the entity IDs, like switch.hot_water_schedule (only unaccented letters a–z, digits, and underscores). Leave empty to derive it from the name with accents stripped, or enter a custom value.",
             "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
             "follow_morning_shift": "A morning shift set for a day also changes this schedule."
           }
@@ -70,7 +70,7 @@
           },
           "data_description": {
             "name": "Shown in the dashboard, for example Hot water schedule.",
-            "object_id": "Used in the entity IDs, like switch.hot_water_schedule. Leave empty to create it from the name.",
+            "object_id": "Used in the entity IDs, like switch.hot_water_schedule (only unaccented letters a–z, digits, and underscores). Leave empty to derive it from the name with accents stripped, or enter a custom value.",
             "target_entity_id": "A climate, number, or input number entity whose temperature the schedule sets.",
             "follow_morning_shift": "A morning shift set for a day also changes this schedule."
           }

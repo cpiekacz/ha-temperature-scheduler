@@ -56,7 +56,7 @@
           },
           "data_description": {
             "name": "Widoczna na dashboardzie, np. Harmonogram CWU.",
-            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu. Zostaw puste, aby utworzyć ją z nazwy.",
+            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu (tylko litery a–z bez znaków diakrytycznych, cyfry i podkreślenia). Zostaw puste, aby utworzyć ją z nazwy z pominięciem znaków diakrytycznych, lub wpisz własną.",
             "target_entity_id": "Encja climate, number lub input_number, której temperaturę ustawia harmonogram.",
             "follow_morning_shift": "Przesunięcie poranka ustawione na dany dzień zmienia też ten harmonogram."
           }
@@ -71,7 +71,7 @@
           },
           "data_description": {
             "name": "Widoczna na dashboardzie, np. Harmonogram CWU.",
-            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu. Zostaw puste, aby utworzyć ją z nazwy.",
+            "object_id": "Używana w identyfikatorach encji, np. switch.harmonogram_cwu (tylko litery a–z bez znaków diakrytycznych, cyfry i podkreślenia). Zostaw puste, aby utworzyć ją z nazwy z pominięciem znaków diakrytycznych, lub wpisz własną.",
             "target_entity_id": "Encja climate, number lub input_number, której temperaturę ustawia harmonogram.",
             "follow_morning_shift": "Przesunięcie poranka ustawione na dany dzień zmienia też ten harmonogram."
           }

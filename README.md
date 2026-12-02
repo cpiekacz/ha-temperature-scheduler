@@ -122,7 +122,7 @@ On the page of the integration select **Add schedule** for every device you want
 | Field | Description |
 | --- | --- |
 | **Name** | Shown in the dashboard, for example *Hot water schedule*. |
-| **Entity name** | Used in the entity IDs, like `switch.hot_water_schedule`. Leave it empty to create it from the name. |
+| **Entity name** | Used in the entity IDs, like `switch.hot_water_schedule`. Home Assistant entity IDs only allow unaccented lowercase letters (`a`–`z`), digits and underscores. Leave it empty to derive it from the name (accents are stripped automatically, e.g. *Küche Heizung* → `switch.kuche_heizung`), or enter your preferred spelling (e.g. `kueche_heizung`). |
 | **Controlled entity** | The `climate`, `number` or `input_number` entity whose temperature the schedule sets. |
 | **Follow the morning shift** | Whether a morning shift set for a day also moves the morning blocks of this schedule. On by default. |
 
@@ -132,9 +132,13 @@ menu; delete it there as well.
 
 ### 3. Add the card and edit the program
 
-1. Open a dashboard, select **Edit dashboard** › **Add card** and choose
-   **Temperature Scheduler** (or search for it).
-2. Pick the schedule in **Schedule** and save.
+1. Open a dashboard and select **Edit dashboard** › **Add card**:
+   - Switch to the **By card** tab (or select **Browse all cards**), choose
+     **Temperature Scheduler** (or search for it), and pick the schedule in **Schedule**.
+   - Alternatively, on the default **By entity** tab, pick your schedule's switch entity
+     (for example *Hot water schedule*) and select **Temperature Scheduler** from the
+     suggested cards.
+2. Save the card.
 3. Click the card to open the block editor and set the blocks of each day.
 
 ## The card
